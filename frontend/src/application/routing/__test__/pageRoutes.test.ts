@@ -7,6 +7,7 @@ import {
 import { PageKind } from '../../../domain/models/Page';
 import type { Page } from '../../../domain/models/Page';
 import {
+  isCmsPathname,
   pageHref,
   renamedPagePath,
   resolvePageRoute,
@@ -28,6 +29,32 @@ const pages: readonly Page[] = Object.values(PageKind).map((kind, index) => ({
 const home = pages[0]!;
 const voice = pages[1]!;
 const press = pages[4]!;
+
+it.each([
+  ['/cms', true],
+  ['/cms/', true],
+  ['/cms/press', true],
+  ['/cms-news', false],
+  ['/cmsnews', false],
+  ['/press/cms', false],
+  ['/cms%2Fpress', false],
+])('matches only the cms path segment in %s', (pathname, expected) => {
+  expect(isCmsPathname(pathname)).toBe(expected);
+});
+
+it('resolves a registered public slug beginning with cms in both route modes', () => {
+  const renamed = { ...press, slug: 'cms-news' };
+  expect(resolvePageRoute('/cms-news', [renamed])).toMatchObject({
+    type: 'page',
+    page: renamed,
+    editor: false,
+  });
+  expect(resolvePageRoute('/cms/cms-news', [renamed])).toMatchObject({
+    type: 'page',
+    page: renamed,
+    editor: true,
+  });
+});
 
 it('resolves public and CMS locations from the current registry rather than fixed route names', () => {
   const renamed = { ...voice, slug: 'characters', title: 'Characters' };

@@ -8,6 +8,7 @@ import type { SessionState } from '../../domain/models/SessionState';
 import type { TokenStorage } from '../../domain/ports/TokenStorage';
 import { Store } from './Store';
 import { cmsReturnTo, loginReturnTo } from '../routing/cmsReturnTo';
+import { isCmsPathname } from '../routing/pageRoutes';
 
 export class SessionService extends Store<SessionState> implements Session {
   private validation = 0;
@@ -74,10 +75,9 @@ export class SessionService extends Store<SessionState> implements Session {
       return;
     }
     this.patch({ authenticated: valid });
-    if (!valid && this.getSnapshot().path.startsWith('/cms'))
-      this.replace(
-        `/login?returnTo=${encodeURIComponent(cmsReturnTo(this.getSnapshot().path))}`,
-      );
+    const { path } = this.getSnapshot();
+    if (!valid && isCmsPathname(path.split(/[?#]/, 1)[0]!))
+      this.replace(`/login?returnTo=${encodeURIComponent(cmsReturnTo(path))}`);
   }
 
   navigate = (path: string) => this.navigation.go(path);

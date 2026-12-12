@@ -4,6 +4,10 @@ import type { PageRoute } from '../../domain/models/PageRoute';
 
 const origin = 'https://portfolio.invalid';
 
+export function isCmsPathname(pathname: string): boolean {
+  return pathname === '/cms' || pathname.startsWith('/cms/');
+}
+
 export function pageHref(page: Page, editor: boolean): string {
   const suffix = page.slug === '' ? '' : `/${page.slug}`;
   return editor ? `/cms${suffix}` : suffix || '/';
@@ -33,7 +37,7 @@ export function resolvePageRoute(
   const url = new URL(path, origin);
   const pathname = url.pathname.replace(/\/$/, '');
   if (pathname === '/login') return { type: 'login' };
-  const editor = pathname === '/cms' || pathname.startsWith('/cms/');
+  const editor = isCmsPathname(pathname);
   const slug = (editor ? pathname.slice(4) : pathname).replace(/^\//, '');
   const page = pages.find((candidate) => candidate.slug === slug);
   if (!page) return { type: 'missing', editor };
