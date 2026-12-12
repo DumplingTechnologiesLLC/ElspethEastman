@@ -27,6 +27,8 @@ Staging and Review Apps set `DEPLOYMENT_ENV` and `EMAIL_BACKEND`. Configuration 
 
 ## Validate a deployed revision
 
+The legacy and v2 token login endpoints share a rolling 15-minute login limit. `LOGIN_ATTEMPTS_PER_CLIENT` defaults to 30 and `LOGIN_ATTEMPTS_PER_ACCOUNT` defaults to 10. These positive integer limits count failed and in-progress password checks. A successful sign-in releases its reservation. The per-client limit uses the Heroku router's observed peer on Heroku and the socket peer elsewhere. Each IPv6 `/64` shares a client budget. A limited sign-in returns `429` and `Retry-After` in seconds.
+
 Run the [Playwright regression suite](e2e/README.md) before submitting a behavior change. Review intentional screenshot and API snapshot updates in the same PR. CI publishes its HTML report, failure screenshots, videos, and traces as artifacts for 14 days.
 
 Run `python scripts/smoke-deployment.py <preview-or-staging-url> <full-git-sha>` to verify the served revision, public/CMS routes, JavaScript bundles, and seeded APIs. Add `--contact` to submit a sample message to the console backend. The script rejects production's URL.

@@ -1,8 +1,11 @@
+from uuid import UUID
+
 from django.http.response import HttpResponseBadRequest, HttpResponseForbidden
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.db.models import Max
+from django.db import transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, get_object_or_404
@@ -19,6 +22,7 @@ from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
+from core.mixins import validate_request_session
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
 from core.serializers import (
@@ -135,18 +139,28 @@ class ProjectViewSet(
         return Project.objects.all().order_by('-uuid')
 
     @action(detail=False, methods=['PATCH'], name='Update a group of projects at once')
+    @transaction.atomic
     def batch_update(self, request):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
+        if not isinstance(request.data, list):
+            return Response({'error': 'Submit a list of projects.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            project_ids = [UUID(str(item['id'])) for item in request.data]
+        except (KeyError, TypeError, ValueError):
+            return Response({'error': 'Each project must have a valid ID.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Lock rows in a stable order so deletion and overlapping batches cannot
+        # change the rows between validation and saving.
+        projects = self.get_queryset().select_for_update().filter(public_id__in=project_ids).order_by('pk')
+        projects_by_id = {project.public_id: project for project in projects}
         validated_serializers = []
-        for item in request.data:
-            try:
-                django_item = self.model.objects.get(public_id=item['id'])
-            except Project.DoesNotExist:
-                return Response({
-                    'error': f'An item with id "{django_item.get("id", None)}" called "{django_item.get("title", "Title not found")}" does not exist'},
-                    status=status.HTTP_404_NOT_FOUND)
-            serializer = self.get_serializer(django_item, data=item)
+        for item, project_id in zip(request.data, project_ids):
+            project = projects_by_id.get(project_id)
+            if project is None:
+                return Response(
+                    {'error': 'A project in this batch no longer exists.', 'id': item['id']},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            serializer = self.get_serializer(project, data=item)
             if not serializer.is_valid():
                 return Response({
                     'error': 'There was a problem with your submission.',
@@ -399,9 +413,4 @@ def logout_view(request):
 
 @ensure_csrf_cookie
 def session_view(request):
-    token = retrieve_request_db_token(request)
-    if token is None:
-        return JsonResponse({'isAuthenticated': False})
-    token.created = timezone.now()
-    token.save()
-    return JsonResponse({'isAuthenticated': True})
+    return JsonResponse({'isAuthenticated': validate_request_session(request, refresh=True)})
