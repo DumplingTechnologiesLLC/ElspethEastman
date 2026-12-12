@@ -26,6 +26,20 @@ class Contact(models.Model):
         return f'{self.name} - {self.email}'
 
 
+class ContactQuotaLock(models.Model):
+    """The singleton row that serializes public contact quota checks."""
+
+    id = models.SmallIntegerField(primary_key=True)
+    last_attempt_at = models.DateTimeField()
+
+
+class ContactSubmission(models.Model):
+    """A public contact submission admitted by the quotas."""
+
+    client_key = models.CharField(max_length=64)
+    accepted_at = models.DateTimeField(db_index=True)
+
+
 class Experience(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, db_default=RandomPublicID(), unique=True, editable=False)
     VOICE_CREDITS = 'Voice Credits'

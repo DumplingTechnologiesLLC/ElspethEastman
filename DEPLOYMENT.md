@@ -25,6 +25,10 @@ The `release` process runs `python manage.py migrate --noinput` on each release,
 
 Staging and Review Apps set `DEPLOYMENT_ENV` and `EMAIL_BACKEND`. Configuration rejects a live email backend in those environments, including when `DEBUG=False`. Staging has its own database and no Mailgun key. Future uploaded media must also use separate non-production storage.
 
+The public contact form uses shared database quotas. `CONTACT_SUBMISSIONS_PER_CLIENT_HOUR` defaults to 3, `CONTACT_SUBMISSIONS_PER_DAY` to 20 sitewide per 24 hours, and `CONTACT_SUBMISSIONS_PER_30_DAYS` to 100 sitewide per 30 days. These positive integer settings use rolling windows and count each admitted submission, including delivery failures. The per-client quota uses the Heroku router's observed peer in Heroku deployments and the socket peer elsewhere. Each IPv6 `/64` shares a quota. Expired quota records are pruned on the next submission.
+
+The contact endpoint accepts request bodies up to 64 KiB and messages up to 4,000 characters. When a quota fills, the endpoint returns `429` with a `Retry-After` header in seconds.
+
 ## Validate a deployed revision
 
 Run the [Playwright regression suite](e2e/README.md) before submitting a behavior change. Review intentional screenshot and API snapshot updates in the same PR. CI publishes its HTML report, failure screenshots, videos, and traces as artifacts for 14 days.

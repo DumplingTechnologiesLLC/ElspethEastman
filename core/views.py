@@ -2,6 +2,7 @@ from django.http.response import HttpResponseBadRequest, HttpResponseForbidden
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
+from django.db import DatabaseError
 from django.db.models import Max
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
@@ -18,6 +19,7 @@ from rest_framework import viewsets, status, mixins
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from core.contact_quota import contact_client_key, reserve_contact_submission
 from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
@@ -27,7 +29,11 @@ from core.serializers import (
 )
 
 import json
+import logging
 import re
+
+
+logger = logging.getLogger(__name__)
 
 
 def send_contact_email(contact):
@@ -53,11 +59,30 @@ class ContactViewSet(
     model = Contact
     serializer_class = ContactSerializer
     authentication_classes = []
+    MAX_BODY_BYTES = 64 * 1024
 
     def create(self, request, *args, **kwargs):
+        try:
+            body_size = int(request.META.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            return Response({'detail': 'Invalid request size.'}, status=status.HTTP_400_BAD_REQUEST)
+        if body_size > self.MAX_BODY_BYTES:
+            return Response({'detail': 'Contact form is too large.'}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            retry_after = reserve_contact_submission(contact_client_key(request))
+        except DatabaseError:
+            logger.exception('Could not reserve a public contact submission')
+            return Response({'detail': 'Contact form is temporarily unavailable.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if retry_after is not None:
+            return Response(
+                {'detail': 'Contact form limit reached. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(retry_after)},
+            )
 
         contact = serializer.save()
         send_contact_email(contact)
