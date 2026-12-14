@@ -589,18 +589,21 @@ it.each(['123456', '123000'] as const)((fraction) =>
     const before = await aggregate(page, 'press');
     const entry =
       'entries' in before
-        ? before.entries.find((row) => row.title === 'Finding her voice again')!
+        ? before.entries.find((row) => row.title === 'Finding her voice again')
         : null;
-    expect(entry).not.toBeNull();
+    if (!entry) throw new Error('Missing Press coverage fixture');
     const token = await page.evaluate(() =>
       sessionStorage.getItem('ElspethEastmanAuthToken'),
     );
     const timestamp = `2026-04-04T12:00:00.${fraction}Z`;
     const response = await page.request.patch(
-      '/api/v2/content/entries/' + entry!.id + '/',
+      '/api/v2/content/entries/' + entry.id + '/',
       {
         headers: { Authorization: `Token ${token}` },
-        data: { published_at: timestamp },
+        data: {
+          published_at: timestamp,
+          ...('revision' in entry && { revision: entry.revision }),
+        },
       },
     );
     expect(response.status()).toBe(200);
@@ -620,12 +623,12 @@ it.each(['123456', '123000'] as const)((fraction) =>
       page,
       dialog,
       'PATCH',
-      '/api/v2/content/entries/' + entry!.id + '/',
+      '/api/v2/content/entries/' + entry.id + '/',
     );
     const after = await aggregate(page, 'press');
     const saved =
       'entries' in after
-        ? after.entries.find((row) => row.id === entry!.id)
+        ? after.entries.find((row) => row.id === entry.id)
         : null;
     expect(saved?.published_at).toBe(timestamp);
   }),
