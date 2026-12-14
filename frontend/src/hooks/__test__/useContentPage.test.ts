@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { mockServices } from '../../../../test/mockServices';
+import { aMusicDTO } from '../../../../test/contentFixtures';
+import { toPageContent } from '../../application/mappers/contentAggregate';
+import { resolvePageRoute } from '../../application/routing/pageRoutes';
 import { useContentPage } from '../useContentPage';
 it('owns a page subscription and exposes scoped ports to page-specific projections', () => {
   const { services, page, site, editor } = mockServices();
@@ -23,3 +26,48 @@ it('owns a page subscription and exposes scoped ports to page-specific projectio
   expect(page.stop).toHaveBeenCalledOnce();
   expect(site.stop).toHaveBeenCalledOnce();
 });
+
+it.each([false, true])(
+  'restores a fragment when the matching page is ready (editor %s)',
+  (editor) => {
+    const { services, page, site } = mockServices();
+    const content = toPageContent(aMusicDTO());
+    const pageId = content.page.id;
+    const target = document.createElement('section');
+    target.id = 'releases';
+    target.scrollIntoView = vi.fn();
+    document.body.append(target);
+    const visit = (hash: string) => {
+      const path = (editor ? '/cms/music' : '/music') + hash;
+      site.publish({
+        ...site.getSnapshot(),
+        path,
+        route: resolvePageRoute(path, [content.page]),
+      });
+    };
+    try {
+      visit('#releases');
+      page.publish({ ...page.getSnapshot(), pageId, status: 'loading' });
+      const hook = renderHook(useContentPage, {
+        initialProps: { services, pageId, editor },
+      });
+      expect(target.scrollIntoView).not.toHaveBeenCalled();
+      act(() =>
+        page.publish({ ...page.getSnapshot(), content, status: 'ready' }),
+      );
+      expect(target.scrollIntoView).toHaveBeenCalledOnce();
+      act(() => page.publish({ ...page.getSnapshot(), mutating: true }));
+      act(() => visit('#releases'));
+      expect(target.scrollIntoView).toHaveBeenCalledOnce();
+      act(() => visit('#unknown'));
+      act(() => visit('#%ZZ'));
+      act(() => visit(''));
+      expect(target.scrollIntoView).toHaveBeenCalledOnce();
+      act(() => visit('#%72eleases'));
+      expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
+      hook.unmount();
+    } finally {
+      target.remove();
+    }
+  },
+);
