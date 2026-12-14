@@ -6,6 +6,7 @@ from django.test import TestCase
 from rest_framework.authtoken.models import Token
 
 from portfolio.models import ContentEntry, MediaAsset, Page, PageKind
+from portfolio.serializers.content_entry import ContentEntrySerializer
 
 
 class PromotionTests(TestCase):
@@ -63,9 +64,10 @@ class PromotionTests(TestCase):
         self.assertEqual(list(self.voice.entries.values_list("pk", flat=True)), [self.second.pk, self.first.pk])
 
     def test_editing_a_featured_record_changes_its_canonical_content_and_deleting_it_clears_selection(self):
+        revision = ContentEntrySerializer(self.first).data["revision"]
         self.promote(str(self.first.public_id))
         endpoint = f"/api/v2/content/entries/{self.first.public_id}/"
-        edited = self.send("patch", endpoint, {"title": "Updated hero"})
+        edited = self.send("patch", endpoint, {"revision": revision, "title": "Updated hero"})
         self.assertTrue(edited.json()["is_featured"])
         aggregate = self.client.get(f"/api/v2/pages/{self.voice.public_id}/").json()
         self.assertEqual(next(row for row in aggregate["roles"] if row["id"] == aggregate["feature"]["item_id"])["title"], "Updated hero")
@@ -76,13 +78,15 @@ class PromotionTests(TestCase):
 
     def test_featured_stream_cannot_lose_its_image_until_demoted(self):
         ContentEntry.objects.filter(pk=self.imageless.pk).update(asset=self.asset, alt_text="Stream artwork")
+        self.imageless.refresh_from_db()
+        removal = {"revision": ContentEntrySerializer(self.imageless).data["revision"], "image": None}
         self.assertEqual(self.promote(str(self.imageless.public_id), self.stream).status_code, 200)
         endpoint = f"/api/v2/content/entries/{self.imageless.public_id}/"
-        response = self.send("patch", endpoint, {"image": None})
+        response = self.send("patch", endpoint, removal)
         self.assertEqual(response.status_code, 400)
         self.assertIn("image", response.json()["fields"])
         self.assertEqual(self.promote(None, self.stream).status_code, 200)
-        self.assertEqual(self.send("patch", endpoint, {"image": None}).status_code, 200)
+        self.assertEqual(self.send("patch", endpoint, removal).status_code, 200)
 
     def test_failed_promotion_rolls_back_its_prior_demotion(self):
         self.promote(str(self.first.public_id))
