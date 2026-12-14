@@ -84,6 +84,7 @@ export function anEntryDTO(
   const entryId = overrides.id ?? '00000000-0000-4000-8000-000000000028';
   return {
     id: entryId,
+    revision: 'original-entry-revision',
     page_id: '00000000-0000-4000-8000-000000000002',
     title: 'Tristana',
     eyebrow: 'League of Legends',

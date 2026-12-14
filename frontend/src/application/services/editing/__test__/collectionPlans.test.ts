@@ -145,7 +145,12 @@ it.each(cases)(
     expect(edit.draft.canDelete).toBe(true);
     expect(validateDraft(edit.draft)).toBeNull();
     await edit.save(edit.draft);
-    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(id, expected);
+    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(
+      id,
+      type === PageCollection.ContentEntries
+        ? { ...expected, expectedRevision: 'original-entry-revision' }
+        : expected,
+    );
     await edit.remove!();
     expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id);
     const create = plan({ type, id: null })!;
@@ -158,6 +163,34 @@ it.each(cases)(
     ).toBeNull();
   },
 );
+
+it('keeps the revision of an open entry draft when the page receives newer data', async () => {
+  const { page, plan } = fixture(toPageContent(aVoiceoverDTO()));
+  const target = {
+    type: PageCollection.ContentEntries,
+    id: anEntryDTO().id,
+  } as const;
+  const opened = plan(target)!;
+  page.publish({
+    ...page.getSnapshot(),
+    content: toPageContent(
+      aVoiceoverDTO({
+        roles: [anEntryDTO({ revision: 'updated-entry-revision' })],
+      }),
+    ),
+  });
+  await opened.save(opened.draft);
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    target.id,
+    expect.objectContaining({ expectedRevision: 'original-entry-revision' }),
+  );
+  const reopened = plan(target)!;
+  await reopened.save(reopened.draft);
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    target.id,
+    expect.objectContaining({ expectedRevision: 'updated-entry-revision' }),
+  );
+});
 
 it('rejects collections on pages that do not own them', () => {
   const { plan } = fixture(toPageContent(aHomeDTO()));

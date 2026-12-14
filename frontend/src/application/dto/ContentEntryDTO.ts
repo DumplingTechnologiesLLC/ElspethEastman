@@ -11,6 +11,7 @@ export interface EntryMetadataDTO {
   sort_order: number;
 }
 export interface ContentEntryDTO extends OrderedPageRecordDTO {
+  revision: string;
   title: string;
   eyebrow: string;
   description: string;
@@ -30,6 +31,7 @@ export interface EntryMetadataInputDTO {
   value: string;
 }
 export interface ContentEntryInputDTO extends PageScopeDTO {
+  revision?: string;
   title: string;
   eyebrow: string;
   description: string;

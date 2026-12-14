@@ -45,8 +45,9 @@ export function entryPlan(
   const voice = content.kind === PageKind.Voiceover,
     press = content.kind === PageKind.Press;
   const rows = voice ? content.roles : content.entries;
-  const originalPublication =
-    rows.find((row) => row.id === id)?.publishedAt ?? null;
+  // Keep the revision captured when the draft opened, even across retries.
+  const original = rows.find((row) => row.id === id);
+  const originalPublication = original?.publishedAt ?? null;
   return collectionPlan(
     page.entries,
     rows,
@@ -108,6 +109,7 @@ export function entryPlan(
       },
     }),
     (draft) => ({
+      ...(original && { expectedRevision: original.revision }),
       title: value(draft, Key.Title),
       eyebrow: value(draft, Key.Eyebrow),
       description: value(draft, Key.Description),

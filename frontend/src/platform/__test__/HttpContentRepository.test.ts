@@ -239,6 +239,28 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
   );
 });
 
+it('sends the original entry revision and returns conflicts without retrying', async () => {
+  const { request, repository } = fixture();
+  const { id, revision } = anEntryDTO();
+  const detail = 'This entry changed since you opened it.';
+  request.mockResolvedValueOnce({ status: 409, data: { detail } });
+  const result = await repository.entries.update(id, {
+    expectedRevision: revision,
+    title: 'My edit',
+  });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    `/api/v2/content/entries/${id}/`,
+    'PATCH',
+    { revision, title: 'My edit' },
+    true,
+    'content',
+  );
+  expect(result).toEqual({
+    ok: false,
+    error: { status: 409, detail, fields: {} },
+  });
+});
+
 it('retains explicit null values in entry and current-work updates', async () => {
   const { request, repository } = fixture();
   request.mockResolvedValueOnce({
