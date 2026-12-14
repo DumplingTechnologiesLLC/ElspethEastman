@@ -14,6 +14,7 @@ const fieldNames = new Map<string, string>([
   ['sort_order', 'sortOrder'],
   ['is_featured', 'isFeatured'],
   ['item_id', 'itemId'],
+  ['expected_item_id', 'expectedItemId'],
   ['non_field_errors', 'form'],
 ]);
 

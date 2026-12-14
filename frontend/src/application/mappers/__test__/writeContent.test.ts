@@ -202,18 +202,22 @@ it('maps complete practice values and copies collection order while preserving h
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: '00000000-0000-4000-8000-000000000028',
+      expectedItemId: null,
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: '00000000-0000-4000-8000-000000000028',
+    expected_item_id: null,
   });
   expect(
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: null,
+    expected_item_id: '00000000-0000-4000-8000-000000000028',
   });
 });

@@ -69,6 +69,7 @@ import {
   withoutRecord,
 } from './pageContent/shared';
 import {
+  isFeaturedPage,
   withEntry,
   withoutEntry,
   withFeaturedItem,
@@ -358,7 +359,13 @@ export class PageService
       (content) => content.kind === PageKind.Music,
     );
   feature: PageController['feature'] = (itemId) => {
-    const input = { pageId: this.pageId, itemId };
+    const current = this.content;
+    const input = {
+      pageId: this.pageId,
+      itemId,
+      expectedItemId:
+        current && isFeaturedPage(current) ? current.feature.itemId : null,
+    };
     return this.mutate(
       () => this.repository.feature(input),
       withFeaturedItem,

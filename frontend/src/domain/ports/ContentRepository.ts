@@ -4,6 +4,7 @@ import type {
   ContentEntry,
   ContentEntryInput,
   FeaturedItem,
+  FeaturedItemInput,
 } from '../models/ContentEntry';
 import type { ContentResult } from '../models/ContentResult';
 import type { CurrentItem, CurrentItemInput } from '../models/CurrentItem';
@@ -57,6 +58,6 @@ export interface ContentRepository {
   currentItems: OwnedCollectionRepository<CurrentItem, CurrentItemInput>;
   practice: (input: MusicFeatureInput) => Promise<ContentResult<MusicFeature>>;
   reorder: (input: CollectionOrder) => Promise<ContentResult<CollectionOrder>>;
-  feature: (input: FeaturedItem) => Promise<ContentResult<FeaturedItem>>;
+  feature: (input: FeaturedItemInput) => Promise<ContentResult<FeaturedItem>>;
   upload: (input: MediaUploadInput) => Promise<ContentResult<MediaAsset>>;
 }

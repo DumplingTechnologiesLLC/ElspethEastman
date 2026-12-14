@@ -12,7 +12,7 @@ import type {
 } from '../../../domain/models/PageContent';
 import { upsertRecord, withoutRecord } from './shared';
 
-function isFeaturedPage(
+export function isFeaturedPage(
   content: PageContent,
 ): content is VoiceoverContent | StreamingContent | PressContent {
   return (
