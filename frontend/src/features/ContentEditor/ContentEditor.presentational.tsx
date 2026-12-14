@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Button, Field } from '../../ui/Controls/Controls.presentational';
 import { Dialog } from '../../ui/Dialog/Dialog.presentational';
 import { tokens } from '../../ui/tokens.stylex';
@@ -79,10 +79,13 @@ export function ContentEditor({
   remove,
 }: ReturnType<typeof useContentEditorState>) {
   const ref = useRef<HTMLFormElement>(null);
+  const imageErrorId = useId();
   const hasErrors = errors.length > 0;
   useEffect(() => {
     if (hasErrors)
-      ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      ref.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled')
+        ?.focus();
   }, [hasErrors]);
   if (form === null) return null;
   return (
@@ -147,6 +150,10 @@ export function ContentEditor({
                     {...stylex.props(css.file)}
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
+                    aria-invalid={form.image.error !== ''}
+                    aria-describedby={
+                      form.image.error !== '' ? imageErrorId : undefined
+                    }
                     disabled={saving || uploading}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
@@ -155,6 +162,11 @@ export function ContentEditor({
                     }}
                   />
                 </label>
+                {form.image.error !== '' && (
+                  <span id={imageErrorId} {...stylex.props(css.error)}>
+                    {form.image.error}
+                  </span>
+                )}
                 {uploading && <span role="status">Uploading image…</span>}
                 {attributionLocked && (
                   <p {...stylex.props(css.hint)}>
@@ -197,6 +209,7 @@ export function ContentEditor({
                     <Field
                       label={`Row ${index + 1} label`}
                       value={row.label}
+                      error={row.labelError}
                       onChange={(next) => changeRow(row.key, 'label', next)}
                       disabled={saving}
                       required
@@ -204,6 +217,7 @@ export function ContentEditor({
                     <Field
                       label={`Row ${index + 1} value`}
                       value={row.value}
+                      error={row.valueError}
                       onChange={(next) => changeRow(row.key, 'value', next)}
                       disabled={saving}
                       required
