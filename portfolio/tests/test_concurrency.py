@@ -44,6 +44,20 @@ class ContentConcurrencyTests(TransactionTestCase):
         self.assertEqual(statuses, [201, 400])
         self.assertEqual(TriviaItem.objects.filter(page=self.voice).count(), 3)
 
+    def test_only_one_writer_can_publish_a_collection_revision(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=self.authorization)
+        created = client.post("/api/v2/press/appearances/", {
+            "page_id": str(self.press.public_id), "title": "Convention", "year": "2026", "format": "Panel", "url": None,
+        }, format="json").json()
+        endpoint = f"/api/v2/press/appearances/{created['id']}/"
+        statuses = self.run_concurrently([
+            ("patch", endpoint, {"revision": created["revision"], "title": title})
+            for title in ("First", "Second")
+        ])
+        self.assertEqual(statuses, [200, 409])
+        self.assertIn(self.press.appearances.get(public_id=created["id"]).title, ("First", "Second"))
+
     def test_competing_page_renames_return_a_field_error_for_the_losing_claim(self):
         statuses = self.run_concurrently([
             ("patch", f"/api/v2/pages/{self.voice.public_id}/", {"slug": "shared-route"}),
