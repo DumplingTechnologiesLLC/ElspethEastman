@@ -8,6 +8,7 @@ import { writeImage, writeLink } from './writeSharedContent';
 export function writePractice(input: MusicFeatureInput): MusicFeatureInputDTO {
   return {
     page_id: input.pageId,
+    revision: input.expectedRevision,
     eyebrow: input.eyebrow,
     title: input.title,
     description: input.description,
@@ -24,6 +25,7 @@ export function writeRelease(
   input: Partial<Omit<MusicReleaseInput, 'pageId'>>,
 ): Partial<Omit<MusicReleaseInputDTO, 'page_id'>> {
   return {
+    ...field('revision', input.expectedRevision),
     ...field('year', input.year),
     ...field('format', input.format),
     ...field('title', input.title),

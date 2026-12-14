@@ -16,6 +16,7 @@ import { PageService } from '../PageService';
 const voice = toPageContent(aVoiceoverDTO());
 const music = toPageContent(aMusicDTO());
 const practice = {
+  expectedRevision: 'original-practice-revision',
   eyebrow: 'Practice',
   title: 'Cello',
   description: 'Notes',

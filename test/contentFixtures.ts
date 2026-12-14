@@ -118,6 +118,7 @@ export function aMusicFeatureDTO(
   overrides: Partial<MusicFeatureDTO> = {},
 ): MusicFeatureDTO {
   return {
+    revision: 'original-practice-revision',
     page_id: '00000000-0000-4000-8000-000000000003',
     eyebrow: 'Practice',
     title: 'Cello',
@@ -136,6 +137,7 @@ export function aReleaseDTO(
   overrides: Partial<MusicReleaseDTO> = {},
 ): MusicReleaseDTO {
   return {
+    revision: 'original-release-revision',
     id: '00000000-0000-4000-8000-000000000032',
     page_id: '00000000-0000-4000-8000-000000000003',
     year: '2014',

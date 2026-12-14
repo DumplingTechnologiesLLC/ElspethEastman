@@ -17,6 +17,7 @@ import {
   aHomeDTO,
   aMediaAssetDTO,
   aMusicFeatureDTO,
+  aReleaseDTO,
   aPageDTO,
   anEntryDTO,
 } from '../../../../test/contentFixtures';
@@ -261,6 +262,28 @@ it('sends the original entry revision and returns conflicts without retrying', a
   });
 });
 
+it('sends the release revision once and surfaces a conflicting edit', async () => {
+  const { request, repository } = fixture();
+  const { id, revision } = aReleaseDTO();
+  const detail = 'This item changed since you opened it.';
+  request.mockResolvedValueOnce({ status: 409, data: { detail } });
+  const result = await repository.releases.update(id, {
+    expectedRevision: revision,
+    description: 'My description',
+  });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    `/api/v2/music/releases/${id}/`,
+    'PATCH',
+    { revision, description: 'My description' },
+    true,
+    'content',
+  );
+  expect(result).toEqual({
+    ok: false,
+    error: { status: 409, detail, fields: {} },
+  });
+});
+
 it('retains explicit null values in entry and current-work updates', async () => {
   const { request, repository } = fixture();
   request.mockResolvedValueOnce({
@@ -305,6 +328,7 @@ it('uses the complete practice input and canonical reorder and feature responses
   request.mockResolvedValueOnce({ status: 200, data: aMusicFeatureDTO() });
   await repository.practice({
     pageId: '00000000-0000-4000-8000-000000000003',
+    expectedRevision: 'original-practice-revision',
     eyebrow: 'Practice',
     title: 'Cello',
     description: 'Notes',
@@ -317,6 +341,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     'PATCH',
     {
       page_id: '00000000-0000-4000-8000-000000000003',
+      revision: 'original-practice-revision',
       eyebrow: 'Practice',
       title: 'Cello',
       description: 'Notes',

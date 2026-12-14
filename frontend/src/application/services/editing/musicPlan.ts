@@ -42,6 +42,7 @@ export function practicePlan(
     },
     save: (draft) =>
       page.practice({
+        expectedRevision: feature.revision,
         title: value(draft, Key.Title),
         eyebrow: value(draft, Key.Eyebrow),
         description: value(draft, Key.Description),
@@ -60,6 +61,7 @@ export function releasePlan(
   id: string | null,
 ): EditorPlan | null {
   if (content.kind !== PageKind.Music) return null;
+  const original = content.releases.find((row) => row.id === id);
   return collectionPlan(
     page.releases,
     content.releases,
@@ -92,6 +94,7 @@ export function releasePlan(
       image: { asset: row?.artwork.asset ?? null, required: true },
     }),
     (draft) => ({
+      ...(original && { expectedRevision: original.revision }),
       year: value(draft, Key.Year),
       format: value(draft, Key.Format),
       title: value(draft, Key.Title),

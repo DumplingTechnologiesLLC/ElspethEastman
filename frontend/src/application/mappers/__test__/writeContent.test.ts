@@ -162,6 +162,7 @@ it('maps complete practice values and copies collection order while preserving h
   expect(
     writePractice({
       pageId: '00000000-0000-4000-8000-000000000003',
+      expectedRevision: 'original-practice-revision',
       eyebrow: 'Practice',
       title: 'Cello',
       description: 'Notes',
@@ -171,6 +172,7 @@ it('maps complete practice values and copies collection order while preserving h
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000003',
+    revision: 'original-practice-revision',
     eyebrow: 'Practice',
     title: 'Cello',
     description: 'Notes',
