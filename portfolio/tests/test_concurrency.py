@@ -57,8 +57,12 @@ class ContentConcurrencyTests(TransactionTestCase):
         asset = MediaAsset.objects.create(file="seed/image.png", width=10, height=10, mime_type="image/png")
         entries = [ContentEntry.objects.create(page=self.voice, title=title, eyebrow="Game", description="Summary", asset=asset, alt_text=title)
                    for title in ("First", "Second")]
-        statuses = self.run_concurrently([("patch", "/api/v2/content/features/", {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id)}) for entry in entries])
-        self.assertEqual(statuses, [200, 200])
+        statuses = self.run_concurrently([
+            ("patch", "/api/v2/content/features/",
+             {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id), "expected_item_id": None})
+            for entry in entries
+        ])
+        self.assertEqual(statuses, [200, 409])
         self.assertEqual(self.voice.entries.filter(is_featured=True).count(), 1)
         self.assertEqual(self.voice.entries.count(), 2)
 
