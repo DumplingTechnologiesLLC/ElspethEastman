@@ -74,10 +74,7 @@ it.each(['save', 'page', 'site'] as const)(
     services.session.change('username', 'Editor');
     services.session.change('password', 'Password');
     await services.session.login();
-    ports.pending.find((item) => item.milliseconds === 1000)!.callback();
-    await vi.waitFor(() =>
-      expect(services.session.getSnapshot().authenticated).toBe(true),
-    );
+    expect(services.session.getSnapshot().authenticated).toBe(true);
     expect(ports.tokens.read()).toBe('new-token');
     const shared =
       operation === 'page'
