@@ -61,7 +61,6 @@ export function releasePlan(
   id: string | null,
 ): EditorPlan | null {
   if (content.kind !== PageKind.Music) return null;
-  const original = content.releases.find((row) => row.id === id);
   return collectionPlan(
     page.releases,
     content.releases,
@@ -94,7 +93,6 @@ export function releasePlan(
       image: { asset: row?.artwork.asset ?? null, required: true },
     }),
     (draft) => ({
-      ...(original && { expectedRevision: original.revision }),
       year: value(draft, Key.Year),
       format: value(draft, Key.Format),
       title: value(draft, Key.Title),

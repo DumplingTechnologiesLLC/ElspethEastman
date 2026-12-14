@@ -72,6 +72,20 @@ it.each(cases)(
   },
 );
 
+it('includes the original row revision in each page collection edit', () => {
+  const edit = { expectedRevision: 'original' };
+  expect(writeClip(edit)).toEqual({ revision: 'original' });
+  expect(writeAppearance({ ...edit, url: null })).toEqual({
+    revision: 'original',
+    url: null,
+  });
+  expect(writeChapter(edit)).toEqual({ revision: 'original' });
+  expect(writeCurrentItem({ ...edit, link: null })).toEqual({
+    revision: 'original',
+    link: null,
+  });
+});
+
 it('keeps page identity out of metadata edits and distinguishes omission from clearing', () => {
   const input = {
     title: 'Characters',

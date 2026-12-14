@@ -39,6 +39,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aVoiceoverDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: entry,
@@ -46,6 +47,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aStreamingDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: entry,
@@ -53,6 +55,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aPressDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: {
@@ -64,6 +67,7 @@ const cases = [
   {
     type: PageCollection.Releases,
     port: 'releases',
+    revision: 'original-release-revision',
     dto: aMusicDTO(),
     id: '00000000-0000-4000-8000-000000000032',
     expected: {
@@ -79,6 +83,7 @@ const cases = [
   {
     type: PageCollection.StreamClips,
     port: 'clips',
+    revision: 'original-clip-revision',
     dto: aStreamingDTO(),
     id: '00000000-0000-4000-8000-00000000003c',
     expected: {
@@ -91,6 +96,7 @@ const cases = [
   {
     type: PageCollection.Appearances,
     port: 'appearances',
+    revision: 'original-appearance-revision',
     dto: aPressDTO(),
     id: '00000000-0000-4000-8000-000000000046',
     expected: { year: '2026', title: 'Convention', format: 'Panel', url: null },
@@ -98,6 +104,7 @@ const cases = [
   {
     type: PageCollection.BioChapters,
     port: 'chapters',
+    revision: 'original-chapter-revision',
     dto: aBioDTO(),
     id: '00000000-0000-4000-8000-000000000050',
     expected: {
@@ -109,6 +116,7 @@ const cases = [
   {
     type: PageCollection.CurrentItems,
     port: 'currentItems',
+    revision: 'original-current-revision',
     dto: aBioDTO(),
     id: '00000000-0000-4000-8000-00000000005a',
     expected: {
@@ -141,20 +149,16 @@ function change(draft: ContentDraft, key: Key, next: string): ContentDraft {
 
 it.each(cases)(
   'builds typed $type inputs for $dto.kind create/edit/delete without copying server fields',
-  async ({ type, port, dto, id, expected }) => {
+  async ({ type, port, dto, id, expected, revision }) => {
     const { page, plan } = fixture(toPageContent(dto));
     const edit = plan({ type, id })!;
     expect(edit.draft.canDelete).toBe(true);
     expect(validateDraft(edit.draft)).toBeNull();
     await edit.save(edit.draft);
-    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(
-      id,
-      type === PageCollection.ContentEntries
-        ? { ...expected, expectedRevision: 'original-entry-revision' }
-        : type === PageCollection.Releases
-          ? { ...expected, expectedRevision: 'original-release-revision' }
-          : expected,
-    );
+    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(id, {
+      ...expected,
+      expectedRevision: revision,
+    });
     await edit.remove!();
     expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id);
     const create = plan({ type, id: null })!;
