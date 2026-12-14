@@ -192,7 +192,7 @@ describe('contact submission', () => {
   });
 });
 describe('sessions', () => {
-  it('requires credentials, records form errors, delays successful login and logs out', async () => {
+  it('requires credentials, records form errors, completes successful login immediately and logs out', async () => {
     const ports = fixturePorts();
     const notifications = fakeNotifications();
     const service = new SessionService(
@@ -220,18 +220,25 @@ describe('sessions', () => {
       reply({ token: 'abc' }),
     );
     await service.login();
-    expect(ports.tokens.read()).toBeNull();
-    expect(ports.pending[0]!.milliseconds).toBe(1000);
-    vi.mocked(ports.http.request).mockResolvedValueOnce(
-      reply({ isAuthenticated: true }),
-    );
-    ports.pending[0]!.callback();
-    await tick();
     expect(ports.tokens.read()).toBe('abc');
-    expect(service.getSnapshot().authenticated).toBe(true);
+    expect(service.getSnapshot()).toMatchObject({
+      username: '',
+      password: '',
+      errors: {},
+      submitting: false,
+      authenticated: true,
+    });
+    service.change('username', 'Editor');
+    service.change('password', 'Password');
     vi.mocked(ports.http.request).mockResolvedValueOnce(reply({}));
     await service.logout();
     expect(ports.tokens.read()).toBeNull();
+    expect(service.getSnapshot()).toMatchObject({
+      username: '',
+      password: '',
+      errors: {},
+      authenticated: false,
+    });
     expect(ports.navigation.go).toHaveBeenCalledWith('/login');
   });
   it.each([400, 500])(
