@@ -4,6 +4,12 @@ import { SessionService } from '../SessionService';
 
 it.each([
   ['/cms-news?returnTo=/cms#latest', null],
+  ['/%63ms-news', null],
+  ['/cms%2Fpress', null],
+  [
+    '/%63ms/%70ress?tab=pages#top',
+    '/login?returnTo=%2F%2563ms%2F%2570ress%3Ftab%3Dpages%23top',
+  ],
   ['/cmsnews#/cms', null],
   ['/press?next=/cms/press', null],
   ['/cms', '/login?returnTo=%2Fcms'],
