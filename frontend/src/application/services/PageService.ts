@@ -77,6 +77,7 @@ export class PageService
   private content: PageContent | null = null;
   private pending: Promise<ContentResult<PageContent>> | undefined;
   private version = 0;
+  private refreshRequired = false;
   private editors = 0;
   private consumers = 0;
   readonly eyebrows: PageController['eyebrows'];
@@ -175,28 +176,13 @@ export class PageService
       return;
     }
     this.patch({ content: null, status: 'loading', error: null });
-    this.pending ??= this.repository
-      .page(this.pageId)
-      .catch((): ContentResult<PageContent> => ({
-        ok: false,
-        error: {
-          status: null,
-          detail: 'Could not load this page. Please try again.',
-          fields: {},
-        },
-      }));
-    let result = await this.pending;
+    this.pending ??= this.readPage();
+    const result = await this.pending;
     this.pending = undefined;
-    if (result.ok && result.value.page.id !== this.pageId)
-      result = {
-        ok: false,
-        error: {
-          status: null,
-          detail: 'Could not load this page. Please try again.',
-          fields: {},
-        },
-      };
-    if (result.ok) this.content = result.value;
+    if (result.ok) {
+      this.content = result.value;
+      this.refreshRequired = false;
+    }
     if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
@@ -209,6 +195,36 @@ export class PageService
     }
     this.patch({ content: result.value, status: 'ready' });
   };
+
+  private async readPage(): Promise<ContentResult<PageContent>> {
+    const unavailable = rejectContent(
+      'Could not load this page. Please try again.',
+    );
+    const result = await this.repository
+      .page(this.pageId)
+      .catch(() => unavailable);
+    return result.ok && result.value.page.id !== this.pageId
+      ? unavailable
+      : result;
+  }
+
+  // A lost response can follow a committed write. Keep the editor mounted and
+  // its draft intact while checking the server. Never replay a write here.
+  private async refreshUnconfirmedWrite() {
+    this.refreshRequired = true;
+    const current = await this.readPage();
+    if (!current.ok)
+      return rejectContent(
+        'Could not confirm the save. Check your connection and try again to refresh the page before saving.',
+      );
+    this.content = current.value;
+    this.refreshRequired = false;
+    this.patch({ content: current.value, error: null });
+    this.site.updatePage(current.value.page);
+    return rejectContent(
+      'Could not confirm the save. The page was refreshed. Check the saved content before trying again.',
+    );
+  }
 
   private async mutate<T>(
     request: () => Promise<ContentResult<T>>,
@@ -230,7 +246,21 @@ export class PageService
     const revision = this.session.revision();
     let result: ContentResult<T>;
     try {
-      result = await request();
+      if (this.refreshRequired) result = await this.refreshUnconfirmedWrite();
+      else {
+        result = await request().catch(() =>
+          rejectContent('Could not confirm the save.'),
+        );
+        if (!result.ok) {
+          const { status } = result.error;
+          if (
+            status === null ||
+            status >= 500 ||
+            (status >= 200 && status < 300)
+          )
+            result = await this.refreshUnconfirmedWrite();
+        }
+      }
       if (result.ok) {
         const next = reconcile(content, result.value);
         if (next === content)

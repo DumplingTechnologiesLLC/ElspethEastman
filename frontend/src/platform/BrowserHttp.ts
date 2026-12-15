@@ -22,6 +22,7 @@ export class BrowserHttp implements Http {
     try {
       this.csrfBootstrap ??= this.fetcher('/api/v2/session/', {
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(15_000),
       });
       await this.csrfBootstrap;
       return cookie(this.cookies(), 'csrftoken');
@@ -65,6 +66,9 @@ export class BrowserHttp implements Http {
           : {
               method,
               cache: 'no-cache',
+              ...(responseType === 'content'
+                ? { signal: AbortSignal.timeout(multipart ? 60_000 : 15_000) }
+                : {}),
               headers,
               ...(authenticated ? { credentials: 'same-origin' as const } : {}),
               ...(body !== undefined

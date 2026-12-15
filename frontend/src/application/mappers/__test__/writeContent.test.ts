@@ -222,3 +222,24 @@ it('maps complete practice values and copies collection order while preserving h
     item_id: null,
   });
 });
+
+it('carries the original shared record and action snapshots only on guarded writes', () => {
+  const expectedRevision = 'original';
+  expect(writeEyebrow({ label: 'Label', expectedRevision })).toEqual({
+    label: 'Label',
+    revision: expectedRevision,
+  });
+  expect(writeTrivia({ value: 'Value', expectedRevision })).toEqual({
+    value: 'Value',
+    revision: expectedRevision,
+  });
+  expect(
+    writeCopyChanges({ pageId: 'page', key: 'intro', expectedRevision }),
+  ).toEqual({ page_id: 'page', key: 'intro', revision: expectedRevision });
+  expect(
+    writeMetadata({ primaryAction: null, expectedPrimaryAction: action }),
+  ).toEqual({ primary_action: null, expected_primary_action: action });
+  expect(
+    writeMetadata({ primaryAction: action, expectedPrimaryAction: null }),
+  ).toEqual({ primary_action: action, expected_primary_action: null });
+});

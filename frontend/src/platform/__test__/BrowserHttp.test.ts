@@ -251,6 +251,7 @@ it('lets the browser set the multipart boundary while retaining auth and CSRF he
   expect(fetcher).toHaveBeenCalledWith('/api/v2/media/assets/', {
     method: 'POST',
     cache: 'no-cache',
+    signal: expect.any(AbortSignal),
     credentials: 'same-origin',
     body,
     headers: { 'X-CSRFToken': 'csrf', Authorization: 'Token editor' },
@@ -325,4 +326,42 @@ it('sends the operation key on multipart POST and a quoted snapshot on bodyless 
   const deletion = fetcher.mock.lastCall![1]!;
   expect(deletion.headers).toMatchObject({ 'If-Match': '"original"' });
   expect(deletion.body).toBeUndefined();
+});
+
+it('bounds CSRF bootstrap, ordinary CMS writes and uploads with fresh signals', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  try {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, init) => {
+        init?.signal?.throwIfAborted();
+        return Response.json({});
+      });
+    const http = new BrowserHttp(fetcher, () => '', fixturePorts().tokens);
+    const stopped = new AbortController();
+    stopped.abort();
+    timeout.mockReturnValueOnce(stopped.signal);
+    const patch = () =>
+      http.request('/api/v2/pages/copy/', 'PATCH', {}, true, 'content');
+    expect(await patch()).toEqual({ status: null, data: null });
+    expect(fetcher).toHaveBeenCalledOnce();
+    timeout
+      .mockReturnValueOnce(new AbortController().signal)
+      .mockReturnValueOnce(stopped.signal);
+    expect(await patch()).toEqual({ status: null, data: null });
+    expect((await patch()).status).toBe(200);
+    await http.request(
+      '/api/v2/media/assets/',
+      'POST',
+      new FormData(),
+      true,
+      'content',
+    );
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([
+      15000, 15000, 15000, 15000, 15000, 15000, 60000,
+    ]);
+    expect(fetcher.mock.calls[4]![1]!.signal).not.toBe(stopped.signal);
+  } finally {
+    timeout.mockRestore();
+  }
 });
