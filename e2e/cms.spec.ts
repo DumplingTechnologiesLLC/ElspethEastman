@@ -863,3 +863,110 @@ it.each(['Edit', 'Delete'] as const)((command) =>
     await other.close();
   }),
 );
+
+it.each([
+  {
+    kind: 'home',
+    control: 'Edit text block',
+    draft: /^Text \*/,
+    fresh: /^Text \*/,
+    value: 'Fresh paragraph',
+  },
+  {
+    kind: 'home',
+    control: 'Edit identity label',
+    draft: /^Label/,
+    fresh: /^Label/,
+    value: 'Fresh identity',
+  },
+  {
+    kind: 'bio',
+    control: 'Edit fact',
+    draft: /^Label/,
+    fresh: /^Value/,
+    value: 'Fresh fact',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
+    draft: /^Action label/,
+    fresh: /^Action URL/,
+    value: 'https://example.invalid/new-reel',
+  },
+] as const)((item) =>
+  it(
+    'protects concurrent edits in ' + item.control,
+    async ({ page, context }) => {
+      const path = item.kind === 'home' ? '/cms' : '/cms/' + item.kind;
+      await login(page, false, path);
+      const other = await context.newPage();
+      await login(other, false, path);
+      for (const tab of [page, other])
+        await tab
+          .getByRole('button', { name: item.control, exact: true })
+          .first()
+          .click();
+      const stale = page.getByRole('dialog');
+      await stale.getByLabel(item.draft).fill('Draft from the first tab');
+      await other.getByRole('dialog').getByLabel(item.fresh).fill(item.value);
+      const saved = await submitSharedChange(other);
+      expect(saved.status()).toBe(200);
+      const conflict = await submitSharedChange(page);
+      expect(conflict.status()).toBe(409);
+      await expect(stale.getByRole('alert')).toContainText(
+        'changed since you opened it',
+      );
+      await expect(stale.getByLabel(item.draft)).toHaveValue(
+        'Draft from the first tab',
+      );
+      await other.reload();
+      await other
+        .getByRole('button', { name: item.control, exact: true })
+        .first()
+        .click();
+      await expect(
+        other.getByRole('dialog').getByLabel(item.fresh),
+      ).toHaveValue(item.value);
+      await other.close();
+    },
+  ),
+);
+
+async function submitSharedChange(tab: Page) {
+  const pending = tab.waitForResponse(
+    (response) => response.request().method() === 'PATCH',
+  );
+  await tab
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Publish changes' })
+    .click();
+  return pending;
+}
+
+it('refreshes after a committed save loses its response and retains the draft without replay', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { Character: 'Published once' });
+  let writes = 0;
+  await page.route('**/api/v2/content/entries/*/', async (route) => {
+    writes++;
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.abort('failed');
+  });
+  await dialog.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Could not confirm the save',
+  );
+  await expect(dialog.getByLabel(/^Character/)).toHaveValue('Published once');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit Published once', exact: true }),
+  ).toBeEnabled();
+  expect(writes).toBe(1);
+});
