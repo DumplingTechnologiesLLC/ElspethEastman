@@ -33,5 +33,10 @@ export function toPage<Kind extends PageKindDTO>(
 export function toOrderedPageRecord(
   dto: OrderedPageRecordDTO,
 ): OrderedPageRecord {
-  return { id: dto.id, pageId: dto.page_id, sortOrder: dto.sort_order };
+  return {
+    id: dto.id,
+    pageId: dto.page_id,
+    sortOrder: dto.sort_order,
+    revision: dto.revision,
+  };
 }

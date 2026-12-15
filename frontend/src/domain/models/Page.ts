@@ -26,6 +26,7 @@ export interface KeyedPageScope extends PageScope {
   readonly key: string;
 }
 export interface OrderedPageRecord extends PageScope {
+  readonly revision?: string;
   readonly id: string;
   readonly sortOrder: number;
 }
