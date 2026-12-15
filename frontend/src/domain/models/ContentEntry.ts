@@ -39,3 +39,6 @@ export interface ContentEntry extends OrderedPageRecord {
 export interface FeaturedItem extends PageScope {
   readonly itemId: string | null;
 }
+export interface FeaturedItemInput extends FeaturedItem {
+  readonly expectedItemId: string | null;
+}

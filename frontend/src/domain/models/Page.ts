@@ -35,6 +35,7 @@ export interface PageMetadataInput {
   readonly title?: string;
   readonly slug?: string;
   readonly primaryAction?: LinkInput | null;
+  readonly expectedPrimaryAction?: LinkInput | null;
 }
 
 export const NAVIGATION_KINDS = [

@@ -141,11 +141,13 @@ it('keeps copy addresses required without allowing an update to move sections', 
     writePageImage({
       pageId: '00000000-0000-4000-8000-000000000001',
       key: 'hero',
+      expectedRevision: 'hero-revision',
       image,
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000001',
     key: 'hero',
+    revision: 'hero-revision',
     image: imageDTO,
   });
 });
@@ -202,6 +204,7 @@ it('maps complete practice values and copies collection order while preserving h
     pageId: '00000000-0000-4000-8000-000000000002',
     collection: PageCollection.ContentEntries,
     section: null,
+    expectedIds: [ids[1]!, ids[0]!],
     orderedIds: ids,
   });
   ids.reverse();
@@ -209,6 +212,10 @@ it('maps complete practice values and copies collection order while preserving h
     page_id: '00000000-0000-4000-8000-000000000002',
     collection: 'content_entries',
     section: null,
+    expected_ids: [
+      '00000000-0000-4000-8000-000000000028',
+      '00000000-0000-4000-8000-000000000029',
+    ],
     ordered_ids: [
       '00000000-0000-4000-8000-000000000029',
       '00000000-0000-4000-8000-000000000028',
@@ -218,18 +225,43 @@ it('maps complete practice values and copies collection order while preserving h
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: '00000000-0000-4000-8000-000000000028',
+      expectedItemId: null,
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: '00000000-0000-4000-8000-000000000028',
+    expected_item_id: null,
   });
   expect(
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: null,
+    expected_item_id: '00000000-0000-4000-8000-000000000028',
   });
+});
+
+it('carries the original shared record and action snapshots only on guarded writes', () => {
+  const expectedRevision = 'original';
+  expect(writeEyebrow({ label: 'Label', expectedRevision })).toEqual({
+    label: 'Label',
+    revision: expectedRevision,
+  });
+  expect(writeTrivia({ value: 'Value', expectedRevision })).toEqual({
+    value: 'Value',
+    revision: expectedRevision,
+  });
+  expect(
+    writeCopyChanges({ pageId: 'page', key: 'intro', expectedRevision }),
+  ).toEqual({ page_id: 'page', key: 'intro', revision: expectedRevision });
+  expect(
+    writeMetadata({ primaryAction: null, expectedPrimaryAction: action }),
+  ).toEqual({ primary_action: null, expected_primary_action: action });
+  expect(
+    writeMetadata({ primaryAction: action, expectedPrimaryAction: null }),
+  ).toEqual({ primary_action: action, expected_primary_action: null });
 });

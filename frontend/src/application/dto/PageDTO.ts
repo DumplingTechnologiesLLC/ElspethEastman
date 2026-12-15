@@ -27,4 +27,5 @@ export interface PageMetadataInputDTO {
   title?: string;
   slug?: string;
   primary_action?: LinkInputDTO | null;
+  expected_primary_action?: LinkInputDTO | null;
 }

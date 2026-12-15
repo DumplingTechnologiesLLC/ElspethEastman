@@ -83,17 +83,14 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
                 Authorization: 'Token old-token',
               }),
             })
-          : undefined,
+          : { signal: expect.any(AbortSignal) },
       ),
     );
     await services.session.logout();
     services.session.change('username', 'Editor');
     services.session.change('password', 'Password');
     await services.session.login();
-    ports.pending.find((item) => item.milliseconds === 1000)!.callback();
-    await vi.waitFor(() =>
-      expect(services.session.getSnapshot().authenticated).toBe(true),
-    );
+    expect(services.session.getSnapshot().authenticated).toBe(true);
     expect(ports.tokens.read()).toBe('new-token');
     const shared =
       operation === 'page'
