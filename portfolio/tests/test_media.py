@@ -157,3 +157,9 @@ class MediaConfigurationTests(SimpleTestCase):
     def test_upload_limit_must_be_positive(self):
         with self.assertRaisesRegex(ValueError, "must be positive"):
             self.configuration("ci", MEDIA_UPLOAD_MAX_BYTES="0")
+
+
+class MediaLimitTests(TestCase):
+    @override_settings(MEDIA_UPLOAD_MAX_BYTES=1234567)
+    def test_editor_receives_the_configured_byte_limit(self):
+        self.assertContains(self.client.get("/cms"), '<meta name="media-upload-max-bytes" content="1234567">', html=True)
