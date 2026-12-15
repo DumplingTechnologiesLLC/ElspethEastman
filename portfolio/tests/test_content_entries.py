@@ -54,6 +54,11 @@ class ContentEntryTests(TestCase):
         cleared = self.edit(patched.json(), action=None, metadata=[]).json()
         self.assertEqual(cleared["metadata"], [])
         self.assertIsNone(self.edit(cleared).json()["action"])
+        self.assertEqual(self.send("delete", endpoint).status_code, 428)
+        self.headers["HTTP_IF_MATCH"] = f'"{role["revision"]}"'
+        self.assertEqual(self.send("delete", endpoint).status_code, 412)
+        self.assertTrue(ContentEntry.objects.filter(public_id=role["id"]).exists())
+        self.headers["HTTP_IF_MATCH"] = f'"{cleared["revision"]}"'
         deleted = self.send("delete", endpoint)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")

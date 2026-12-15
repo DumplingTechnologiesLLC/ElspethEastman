@@ -100,6 +100,7 @@ class PromotionTests(TestCase):
         self.assertTrue(edited.json()["is_featured"])
         aggregate = self.client.get(f"/api/v2/pages/{self.voice.public_id}/").json()
         self.assertEqual(next(row for row in aggregate["roles"] if row["id"] == aggregate["feature"]["item_id"])["title"], "Updated hero")
+        self.headers["HTTP_IF_MATCH"] = '"{}"'.format(edited.json()["revision"])
         self.assertEqual(self.send("delete", endpoint).status_code, 204)
         aggregate = self.client.get(f"/api/v2/pages/{self.voice.public_id}/").json()
         self.assertIsNone(aggregate["feature"]["item_id"])
