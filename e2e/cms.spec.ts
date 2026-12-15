@@ -201,6 +201,81 @@ it.each(cases)((item) =>
     );
   }),
 );
+async function renameVoiceoverInAnotherTab(page: Page) {
+  const other = await page.context().newPage();
+  try {
+    await login(other, false, '/cms/voiceover');
+    const { page: descriptor } = await aggregate(other, 'voiceover');
+    await other
+      .getByRole('button', { name: 'Page settings', exact: true })
+      .click();
+    const dialog = other.getByRole('dialog');
+    await fill(dialog, { 'URL slug': 'characters' });
+    await publish(
+      other,
+      dialog,
+      'PATCH',
+      '/api/v2/pages/' + descriptor.id + '/',
+    );
+    await expect(other).toHaveURL('/cms/characters');
+  } finally {
+    await other.close();
+  }
+}
+
+it('keeps the Press editor when it reuses a slug freed in another tab', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/press');
+  const press = await aggregate(page, 'press');
+  await renameVoiceoverInAnotherTab(page);
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { 'URL slug': 'voiceover' });
+  await publish(page, dialog, 'PATCH', '/api/v2/pages/' + press.page.id + '/');
+  await expect(page).toHaveURL('/cms/voiceover');
+  await expect(
+    page.getByRole('button', {
+      name: 'Edit Finding her voice again',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(
+    navigation.getByRole('link', { name: 'Press', exact: true }),
+  ).toHaveAttribute('href', '/cms/voiceover');
+  await expect(
+    navigation.getByRole('link', { name: 'Voiceover', exact: true }),
+  ).toHaveAttribute('href', '/cms/characters');
+});
+
+it('keeps a slug changed in another tab when saving only a navigation title', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const voiceover = await aggregate(page, 'voiceover');
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { 'Navigation title': 'Roles' });
+  await renameVoiceoverInAnotherTab(page);
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/pages/' + voiceover.page.id + '/',
+  );
+  await expect(page).toHaveURL('/cms/characters');
+  expect((await aggregate(page, 'voiceover')).page).toMatchObject({
+    id: voiceover.page.id,
+    title: 'Roles',
+    slug: 'characters',
+  });
+});
+
 it('edits page metadata without losing identity, selection, or query state', async ({
   page,
   request,
@@ -536,6 +611,71 @@ it.each(['server', 'network'] as const)((failure) =>
     ).toBeVisible();
   }),
 );
+async function openPortrait(tab: Page) {
+  await tab.getByRole('button', { name: 'Edit portrait', exact: true }).click();
+  return tab.getByRole('dialog');
+}
+
+it('protects an open portrait draft and refreshes the image on CMS re-entry', async ({
+  page,
+  context,
+}) => {
+  const endpoint = '/api/v2/pages/images/';
+  await login(page, false, '/cms/bio');
+  const original = await openPortrait(page);
+  const alt = 'Portrait in the recording studio';
+  await fill(original, { 'Image alt text': alt });
+  const other = await context.newPage();
+  const credit = 'Updated photographer credit';
+  try {
+    await login(other, false, '/cms/bio');
+    const replacement = await openPortrait(other);
+    await replacement
+      .getByLabel('Choose image')
+      .setInputFiles('portfolio/static/portfolio/v1/home.jpg');
+    await expect(
+      replacement.getByRole('img', { name: 'Current image preview' }),
+    ).toHaveAttribute('src', /\/media\/uploads\//);
+    await fill(replacement, { 'Image caption': credit });
+    await publish(other, replacement, 'PATCH', endpoint);
+  } finally {
+    await other.close();
+  }
+  const portrait = async () =>
+    (await aggregate(page, 'bio')).images.find(
+      (slot) => slot.key === 'portrait',
+    )!.image;
+  const latest = await portrait();
+  await actionResponse(
+    page,
+    'PATCH',
+    endpoint,
+    () => original.getByRole('button', { name: 'Publish changes' }).click(),
+    409,
+  );
+  await expect(original.getByRole('alert')).toContainText('This image changed');
+  await expect(original.getByLabel(/^Image alt text/)).toHaveValue(alt);
+  expect(await portrait()).toEqual(latest);
+  await page.keyboard.press('Escape');
+  await expect(original).toHaveCount(0);
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  await menu.getByRole('link', { name: 'Music', exact: true }).click();
+  await expect(page).toHaveURL('/cms/music');
+  await menu.getByRole('link', { name: 'Bio', exact: true }).click();
+  const current = await openPortrait(page);
+  await expect(current.getByLabel(/^Image caption/)).toHaveValue(credit);
+  await expect(
+    current.getByRole('img', { name: 'Current image preview' }),
+  ).toHaveAttribute('src', latest.asset.url);
+  await fill(current, { 'Image alt text': alt });
+  await publish(page, current, 'PATCH', endpoint);
+  expect(await portrait()).toMatchObject({
+    asset: { id: latest.asset.id },
+    caption: credit,
+    alt_text: alt,
+  });
+});
+
 it('rejects corrupt media without replacing the current image, then associates a verified upload', async ({
   page,
 }) => {
@@ -589,18 +729,21 @@ it.each(['123456', '123000'] as const)((fraction) =>
     const before = await aggregate(page, 'press');
     const entry =
       'entries' in before
-        ? before.entries.find((row) => row.title === 'Finding her voice again')!
+        ? before.entries.find((row) => row.title === 'Finding her voice again')
         : null;
-    expect(entry).not.toBeNull();
+    if (!entry) throw new Error('Missing Press coverage fixture');
     const token = await page.evaluate(() =>
       sessionStorage.getItem('ElspethEastmanAuthToken'),
     );
     const timestamp = `2026-04-04T12:00:00.${fraction}Z`;
     const response = await page.request.patch(
-      '/api/v2/content/entries/' + entry!.id + '/',
+      '/api/v2/content/entries/' + entry.id + '/',
       {
         headers: { Authorization: `Token ${token}` },
-        data: { published_at: timestamp },
+        data: {
+          published_at: timestamp,
+          ...('revision' in entry && { revision: entry.revision }),
+        },
       },
     );
     expect(response.status()).toBe(200);
@@ -620,13 +763,557 @@ it.each(['123456', '123000'] as const)((fraction) =>
       page,
       dialog,
       'PATCH',
-      '/api/v2/content/entries/' + entry!.id + '/',
+      '/api/v2/content/entries/' + entry.id + '/',
     );
     const after = await aggregate(page, 'press');
     const saved =
       'entries' in after
-        ? after.entries.find((row) => row.id === entry!.id)
+        ? after.entries.find((row) => row.id === entry.id)
         : null;
     expect(saved?.published_at).toBe(timestamp);
   }),
 );
+const moveUp = (tab: Page, title: string, status: number) =>
+  actionResponse(
+    tab,
+    'PATCH',
+    '/api/v2/collections/reorder/',
+    () =>
+      tab
+        .getByRole('button', { name: 'Move ' + title + ' up', exact: true })
+        .last()
+        .click(),
+    status,
+  );
+
+const promote = (tab: Page, name: string, status = 200) =>
+  actionResponse(
+    tab,
+    'PATCH',
+    '/api/v2/content/features/',
+    () =>
+      tab
+        .getByRole('group', { name: name + ' editor controls', exact: true })
+        .last()
+        .getByRole('button', { name: 'Feature', exact: true })
+        .click(),
+    status,
+  );
+
+it('preserves a new feature when a stale tab confirms deletion', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const other = await context.newPage();
+  await login(other, false, '/cms/voiceover');
+  const initial = await aggregate(page, 'voiceover');
+  if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+  const role = initial.roles.find((row) => row.title === 'Cadence')!;
+  await page
+    .getByRole('button', { name: 'Delete Cadence', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('region', { name: 'Confirm deletion' }),
+  ).toBeVisible();
+  await promote(other, role.title);
+  await actionResponse(
+    page,
+    'DELETE',
+    '/api/v2/content/entries/' + role.id + '/',
+    () => dialog.getByRole('button', { name: 'Delete permanently' }).click(),
+    412,
+  );
+  await expect(dialog.getByRole('alert')).toContainText(
+    'featured status changed',
+  );
+  expect(await aggregate(other, 'voiceover')).toMatchObject({
+    feature: { item_id: role.id },
+  });
+  await other.close();
+});
+
+it('preserves an earlier move when a second tab submits a stale list', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/music');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  const initial = await aggregate(page, 'music');
+  if (!('releases' in initial)) throw new Error('Expected music releases');
+  const [a, b, c, d, ...rest] = initial.releases;
+  await moveUp(other, b!.title, 200);
+  await moveUp(page, d!.title, 409);
+  await expect(
+    page.getByText(/This list changed\. Refresh the page/).first(),
+  ).toBeVisible();
+  const saved = await aggregate(page, 'music');
+  expect('releases' in saved && saved.releases.map((row) => row.id)).toEqual(
+    [b, a, c, d, ...rest].map((row) => row!.id),
+  );
+  await other.close();
+});
+
+it.each(['Edit', 'Delete'] as const)((command) =>
+  it(`shows the replacement hero after choosing ${command} on a former feature in another tab`, async ({
+    page,
+    context,
+  }) => {
+    await login(page, false, '/cms/voiceover');
+    const initial = await aggregate(page, 'voiceover');
+    if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+    const previous = initial.roles.find((row) => row.title === 'Tristana')!;
+    if (!previous.is_featured) await promote(page, previous.title);
+    await expect(
+      page.getByRole('button', { name: 'Open Tristana', exact: true }),
+    ).toHaveCount(2);
+    const other = await context.newPage();
+    await login(other, false, '/cms/voiceover');
+    await page
+      .getByRole('button', { name: command + ' Tristana', exact: true })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await promote(other, 'Cadence');
+    const path = '/api/v2/content/entries/' + previous.id + '/';
+    if (command === 'Edit') {
+      await fill(dialog, { Summary: 'Updated character summary.' });
+      await publish(page, dialog, 'PATCH', path);
+    } else {
+      await actionResponse(
+        page,
+        'DELETE',
+        path,
+        () =>
+          dialog.getByRole('button', { name: 'Delete permanently' }).click(),
+        412,
+      );
+      await expect(dialog.getByRole('alert')).toContainText(
+        'featured status changed',
+      );
+      await page.reload();
+      await remove(page, previous.title, path);
+    }
+    await expect(
+      page.getByRole('button', { name: 'Open Cadence', exact: true }),
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole('button', { name: 'Remove feature', exact: true }).first(),
+    ).toBeVisible();
+    await other.close();
+  }),
+);
+
+it.each([
+  {
+    kind: 'home',
+    control: 'Edit text block',
+    draft: /^Text \*/,
+    fresh: /^Text \*/,
+    value: 'Fresh paragraph',
+  },
+  {
+    kind: 'home',
+    control: 'Edit identity label',
+    draft: /^Label/,
+    fresh: /^Label/,
+    value: 'Fresh identity',
+  },
+  {
+    kind: 'bio',
+    control: 'Edit fact',
+    draft: /^Label/,
+    fresh: /^Value/,
+    value: 'Fresh fact',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
+    draft: /^Navigation title/,
+    fresh: /^Navigation title/,
+    value: 'New title',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
+    draft: /^URL slug/,
+    fresh: /^URL slug/,
+    value: 'new-route',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
+    draft: /^Action label/,
+    fresh: /^Action URL/,
+    value: 'https://example.invalid/new-reel',
+  },
+] as const)((item) =>
+  it(
+    'protects concurrent edits in ' + item.control + ' ' + item.draft.source,
+    async ({ page, context }) => {
+      const path = item.kind === 'home' ? '/cms' : '/cms/' + item.kind;
+      await login(page, false, path);
+      const other = await context.newPage();
+      await login(other, false, path);
+      for (const tab of [page, other])
+        await tab
+          .getByRole('button', { name: item.control, exact: true })
+          .first()
+          .click();
+      const stale = page.getByRole('dialog');
+      await stale.getByLabel(item.draft).fill('draft-from-the-first-tab');
+      await other.getByRole('dialog').getByLabel(item.fresh).fill(item.value);
+      const saved = await submitSharedChange(other);
+      expect(saved.status()).toBe(200);
+      const conflict = await submitSharedChange(page);
+      expect(conflict.status()).toBe(409);
+      await expect(stale.getByRole('alert')).toContainText(
+        'changed since you opened it',
+      );
+      await expect(stale.getByLabel(item.draft)).toHaveValue(
+        'draft-from-the-first-tab',
+      );
+      if (item.fresh.test('URL slug')) {
+        await expect(other).toHaveURL('/cms/' + item.value);
+        expect((await page.request.get('/' + item.value)).status()).toBe(200);
+      }
+      await other.reload();
+      await other
+        .getByRole('button', { name: item.control, exact: true })
+        .first()
+        .click();
+      await expect(
+        other.getByRole('dialog').getByLabel(item.fresh),
+      ).toHaveValue(item.value);
+      await other.close();
+    },
+  ),
+);
+
+async function submitSharedChange(tab: Page) {
+  const pending = tab.waitForResponse(
+    (response) => response.request().method() === 'PATCH',
+  );
+  await tab
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Publish changes' })
+    .click();
+  return pending;
+}
+
+it('refreshes after a committed save loses its response and retains the draft without replay', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { Character: 'Published once' });
+  let writes = 0;
+  await page.route('**/api/v2/content/entries/*/', async (route) => {
+    writes++;
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.abort('failed');
+  });
+  await dialog.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Could not confirm the save',
+  );
+  await expect(dialog.getByLabel(/^Character/)).toHaveValue('Published once');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit Published once', exact: true }),
+  ).toBeEnabled();
+  expect(writes).toBe(1);
+});
+
+it('requires reviewing a changed entry before featuring it', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const initial = await aggregate(page, 'voiceover');
+  if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+  const target = initial.roles.find((row) => row.title === 'Cadence')!;
+  const other = await context.newPage();
+  await login(other, false, '/cms/voiceover');
+  await other
+    .getByRole('button', { name: 'Edit Cadence', exact: true })
+    .click();
+  const dialog = other.getByRole('dialog');
+  await fill(dialog, { Character: 'Renamed role' });
+  await publish(
+    other,
+    dialog,
+    'PATCH',
+    '/api/v2/content/entries/' + target.id + '/',
+  );
+  await other.close();
+  await promote(page, 'Cadence', 409);
+  await expect(page.getByText(/This entry changed/).first()).toBeVisible();
+  const after = await aggregate(page, 'voiceover');
+  expect('roles' in after && after.feature).toEqual(initial.feature);
+  await page.reload();
+  await promote(page, 'Renamed role');
+  await expect(
+    page.getByRole('button', { name: 'Open Renamed role', exact: true }),
+  ).toHaveCount(2);
+});
+
+const mediaPath = '/api/v2/media/assets/';
+const uploadRoleImage = (page: Page, name: string) =>
+  actionResponse<{ id: string }>(
+    page,
+    'POST',
+    mediaPath,
+    () =>
+      page
+        .getByRole('dialog')
+        .getByLabel('Choose image')
+        .setInputFiles('portfolio/static/portfolio/v1/' + name + '.jpg'),
+    201,
+  );
+async function editTristana(page: Page) {
+  await login(page, false, '/cms/voiceover');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .first()
+    .click();
+  return page.getByRole('dialog');
+}
+
+it('clears saved attribution before a replacement image can be chosen', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const credit = dialog.getByLabel(/^New image credit/);
+  const source = dialog.getByLabel(/^New image source URL/);
+  await credit.fill('First credit');
+  await source.fill('https://example.invalid/first');
+  await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByLabel('Choose image')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Remove image' }).click();
+  await expect(credit).toHaveValue('');
+  await expect(source).toHaveValue('');
+  await credit.fill('Second credit');
+  const second = await uploadRoleImage(page, 'cadence');
+  await expect(credit).toBeDisabled();
+  const before = await aggregate(page, 'voiceover');
+  if (!('roles' in before)) throw new Error('Expected voiceover roles');
+  const entry = before.roles.find((row) => row.title === 'Tristana')!;
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/content/entries/' + entry.id + '/',
+  );
+  const after = await aggregate(page, 'voiceover');
+  expect(
+    'roles' in after &&
+      after.roles.find((row) => row.id === entry.id)?.image?.asset,
+  ).toMatchObject({
+    id: second.id,
+    credit: 'Second credit',
+    source_url: '',
+  });
+});
+
+it('recovers a lost upload reply and accepts a different image without a key conflict', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    let lost = 0;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (
+        lost < 2 &&
+        response.url.endsWith('/api/v2/media/assets/') &&
+        response.status === 201
+      ) {
+        lost++;
+        await response.clone().json();
+        throw new TypeError('Simulated lost reply');
+      }
+      return response;
+    };
+  });
+  const dialog = await editTristana(page);
+  await fill(dialog, { Summary: 'Unsaved role changes' });
+  const first = await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  const retry = await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  expect(retry.id).toBe(first.id);
+  const next = await uploadRoleImage(page, 'cadence');
+  expect(next.id).not.toBe(first.id);
+  await expect(dialog.getByLabel('Choose image')).toBeDisabled();
+  await expect(dialog.getByLabel(/^Summary/)).toHaveValue(
+    'Unsaved role changes',
+  );
+});
+
+it('blocks over-limit files in the editor before upload', async ({ page }) => {
+  const dialog = await editTristana(page);
+  const limit = Number(
+    await page
+      .locator('meta[name="media-upload-max-bytes"]')
+      .getAttribute('content'),
+  );
+  expect(limit).toBe(10 * 1024 * 1024);
+  let requests = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith(mediaPath)) requests++;
+  });
+  await dialog.getByLabel('Choose image').setInputFiles({
+    name: 'large.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(limit + 1),
+  });
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Choose an image no larger',
+  );
+  expect(requests).toBe(0);
+});
+
+async function tristanaRecord(page: Page) {
+  const data = await aggregate(page, 'voiceover');
+  if (!('roles' in data)) throw new Error('Expected voiceover roles');
+  return data.roles.find((role) => role.title === 'Tristana')!;
+}
+
+it.each(['PATCH', 'DELETE'] as const)((method) =>
+  it(`keeps the editor open while a ${method} is pending`, async ({ page }) => {
+    const dialog = await editTristana(page);
+    const entry = await tristanaRecord(page);
+    const path = '/api/v2/content/entries/' + entry.id + '/';
+    const deleting = method === 'DELETE';
+    if (deleting)
+      await dialog.getByRole('button', { name: 'Delete item' }).click();
+    else await fill(dialog, { Summary: 'Published after confirmation' });
+    let finish!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        if (route.request().method() === method) await hold;
+        await route.continue();
+      },
+    );
+    const completed = page.waitForResponse(
+      (response) =>
+        response.request().method() === method &&
+        new URL(response.url()).pathname === path,
+    );
+    try {
+      await dialog
+        .getByRole('button', {
+          name: deleting ? 'Delete permanently' : 'Publish changes',
+        })
+        .click();
+      await expect(
+        dialog.getByRole('button', {
+          name: deleting ? 'Deleting…' : 'Publishing…',
+        }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole('button', { name: deleting ? 'Keep item' : 'Cancel' }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole('button', { name: 'Close editor' }),
+      ).toBeDisabled();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await page.mouse.click(2, 2);
+      await expect(dialog).toBeVisible();
+    } finally {
+      finish();
+    }
+    expect((await completed).status()).toBe(deleting ? 204 : 200);
+    await expect(dialog).toHaveCount(0);
+  }),
+);
+
+it('keeps unsaved credit and source visible after a failed replacement', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const entry = await tristanaRecord(page);
+  const path = '/api/v2/content/entries/' + entry.id + '/';
+  const credit = dialog.getByLabel(/^New image credit/);
+  const source = dialog.getByLabel(/^New image source URL/);
+  await credit.fill('New photographer');
+  await source.fill('https://example.invalid/photo');
+  await actionResponse(
+    page,
+    'POST',
+    mediaPath,
+    () =>
+      dialog.getByLabel('Choose image').setInputFiles({
+        name: 'invalid.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from('Invalid image bytes'),
+      }),
+    400,
+  );
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await fill(dialog, { Summary: 'Keep the summary too' });
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith(path)) writes++;
+  });
+  await dialog.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Upload an image');
+  await expect(credit).toHaveValue('New photographer');
+  await expect(source).toHaveValue('https://example.invalid/photo');
+  expect(writes).toBe(0);
+  const uploaded = await uploadRoleImage(page, 'cadence');
+  await expect(credit).toBeDisabled();
+  await publish(page, dialog, 'PATCH', path);
+  expect(writes).toBe(1);
+  const saved = await tristanaRecord(page);
+  expect(saved.description).toBe('Keep the summary too');
+  expect(saved.image!.asset).toMatchObject({
+    id: uploaded.id,
+    credit: 'New photographer',
+    source_url: 'https://example.invalid/photo',
+  });
+});
+
+it('gives a replacement metadata row a new key and database identity', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const entry = await tristanaRecord(page);
+  const path = '/api/v2/content/entries/' + entry.id + '/';
+  const row = entry.metadata.length + 1;
+  async function addFact(label: string, value: string) {
+    await dialog.getByRole('button', { name: 'Add row' }).click();
+    await fill(dialog, {
+      ['Row ' + row + ' label']: label,
+      ['Row ' + row + ' value']: value,
+    });
+    await publish(page, dialog, 'PATCH', path);
+    return (await tristanaRecord(page)).metadata[row - 1]!;
+  }
+  const original = await addFact('Language', 'French');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .first()
+    .click();
+  await dialog
+    .getByRole('button', { name: 'Remove row ' + row, exact: true })
+    .click();
+  const replacement = await addFact('Platform', 'Mobile');
+  expect(replacement.key).not.toBe(original.key);
+  expect(replacement.id).not.toBe(original.id);
+  expect(replacement.value).toBe('Mobile');
+});

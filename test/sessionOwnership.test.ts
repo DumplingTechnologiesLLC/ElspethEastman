@@ -66,7 +66,12 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
       operation === 'upload'
         ? upload()
         : operation === 'save'
-          ? page.metadata({ title: 'Pending save' })
+          ? page.metadata({
+              title: {
+                expected: aPageDTO('home').title,
+                value: 'Pending save',
+              },
+            })
           : operation === 'page'
             ? page.load()
             : services.site.load();
@@ -83,17 +88,14 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
                 Authorization: 'Token old-token',
               }),
             })
-          : undefined,
+          : { signal: expect.any(AbortSignal) },
       ),
     );
     await services.session.logout();
     services.session.change('username', 'Editor');
     services.session.change('password', 'Password');
     await services.session.login();
-    ports.pending.find((item) => item.milliseconds === 1000)!.callback();
-    await vi.waitFor(() =>
-      expect(services.session.getSnapshot().authenticated).toBe(true),
-    );
+    expect(services.session.getSnapshot().authenticated).toBe(true);
     expect(ports.tokens.read()).toBe('new-token');
     const shared =
       operation === 'page'
@@ -109,7 +111,10 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
     intercept = false;
     if (operation === 'save' || operation === 'upload') {
       if (operation === 'upload') await upload();
-      else await page.metadata({ title: 'Current save' });
+      else
+        await page.metadata({
+          title: { expected: aPageDTO('home').title, value: 'Current save' },
+        });
       expect(ports.tokens.read()).toBeNull();
       expect(ports.navigation.location()).toBe('/login?returnTo=%2Fcms');
     }

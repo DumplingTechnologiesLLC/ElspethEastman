@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from portfolio.models import ContentEntry, ContentEntryMetadata
 from portfolio.serializers.page_image import ImageUseSerializer
+from portfolio.serializers.revisions import snapshot_revision
 
 
 class ContentEntryMetadataSerializer(serializers.ModelSerializer):
@@ -23,6 +24,16 @@ class ContentEntrySerializer(serializers.ModelSerializer):
         model = ContentEntry
         fields = ("id", "page_id", "title", "eyebrow", "description", "image", "action", "category",
                   "published_at", "metadata", "is_featured", "sort_order")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Hash the snapshot the editor actually saw, including the ordered facts.
+        # Promotion, page ordering and asset delivery URLs change independently.
+        snapshot = {key: value for key, value in data.items() if key not in ("is_featured", "sort_order")}
+        if image := data["image"]:
+            snapshot["image"] = {**image, "asset": image["asset"]["id"]}
+        data["revision"] = snapshot_revision(snapshot)
+        return data
 
     def get_image(self, entry):
         return None if entry.asset_id is None else ImageUseSerializer(entry).data

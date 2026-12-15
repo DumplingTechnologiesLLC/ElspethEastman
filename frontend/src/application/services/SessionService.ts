@@ -9,6 +9,8 @@ import type { TokenStorage } from '../../domain/ports/TokenStorage';
 import { Store } from './Store';
 import { cmsReturnTo, loginReturnTo } from '../routing/cmsReturnTo';
 
+const emptyCredentials = () => ({ username: '', password: '', errors: {} });
+
 export class SessionService extends Store<SessionState> implements Session {
   private validation = 0;
   constructor(
@@ -16,15 +18,13 @@ export class SessionService extends Store<SessionState> implements Session {
     private tokens: TokenStorage,
     private navigation: Navigation,
     private notifications: UIAlerts,
-    private clock: Clock,
+    _clock: Clock,
   ) {
     super({
       path: navigation.location(),
       authenticated: Boolean(tokens.read()),
-      username: '',
-      password: '',
+      ...emptyCredentials(),
       submitting: false,
-      errors: {},
     });
   }
   start = () => {
@@ -48,14 +48,16 @@ export class SessionService extends Store<SessionState> implements Session {
   private async validate() {
     const validation = ++this.validation;
     const revision = this.revision();
-    const reply = await this.http.request<{ isAuthenticated: boolean }>(
-      '/api/v2/session/',
-      'POST',
-      undefined,
-      true,
-    );
+    const reply = this.tokens.read()
+      ? await this.http.request<{ isAuthenticated: boolean }>(
+          '/api/v2/session/',
+          'POST',
+          undefined,
+          true,
+        )
+      : null;
     if (validation !== this.validation || revision !== this.revision()) return;
-    const valid = reply.status === 200 && reply.data?.isAuthenticated === true;
+    const valid = reply?.status === 200 && reply.data?.isAuthenticated === true;
     const wasAuthenticated = this.getSnapshot().authenticated;
     if (wasAuthenticated && !valid) {
       this.expire(this.getSnapshot().path);
@@ -77,7 +79,7 @@ export class SessionService extends Store<SessionState> implements Session {
     if (!state.authenticated && state.path.startsWith('/login')) return;
     this.validation++;
     this.tokens.write(null);
-    this.patch({ authenticated: false });
+    this.patch({ ...emptyCredentials(), authenticated: false });
     this.notifications.show({
       title: 'Session has expired',
       content: 'Please re-log in.',
@@ -111,33 +113,40 @@ export class SessionService extends Store<SessionState> implements Session {
       });
       return;
     }
+    const revision = this.revision();
     this.patch({ submitting: true });
     const reply = await this.http.request<{ token?: string; detail?: string }>(
       '/api/v2/session/login/',
       'POST',
       { username, password },
-      true,
     );
+    if (revision !== this.revision()) {
+      this.patch({ submitting: false });
+      return;
+    }
+    if (reply.status === 200 && reply.data?.token) {
+      const destination = loginReturnTo(this.getSnapshot().path);
+      this.tokens.write(reply.data.token);
+      this.patch({
+        ...emptyCredentials(),
+        authenticated: true,
+        submitting: false,
+      });
+      this.navigate(destination);
+      this.notifications.show({
+        title: 'Good login',
+        content: 'Now logging you in',
+        flavor: 'success',
+      });
+      return;
+    }
     this.patch({ submitting: false, errors: {} });
     const alert = getRequestAlert(reply.status);
     if (alert) {
       this.notifications.show(alert);
       return;
     }
-    if (reply.status === 200 && reply.data?.token) {
-      const token = reply.data.token;
-      this.notifications.show({
-        title: 'Good login',
-        content: 'Now logging you in',
-        flavor: 'success',
-      });
-      this.clock.later(() => {
-        this.tokens.write(token);
-        this.patch({ authenticated: true });
-        this.navigate(loginReturnTo(this.getSnapshot().path));
-        void this.validate();
-      }, 1000);
-    } else if (reply.status === 400) {
+    if (reply.status === 400) {
       this.notifications.show({
         title: 'Bad login',
         content: 'Please review your login information',
@@ -170,7 +179,7 @@ export class SessionService extends Store<SessionState> implements Session {
         flavor: 'success',
       });
       this.tokens.write(null);
-      this.patch({ authenticated: false });
+      this.patch({ ...emptyCredentials(), authenticated: false });
       this.navigate('/login');
     } else
       this.notifications.show({

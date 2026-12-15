@@ -17,3 +17,17 @@ Music's initial watch action uses the existing official YouTube channel with the
 Legacy `Project`, `Experience`, `Skills`, affiliations, and footer records remain in their original tables. Ambiguous credits and videos are preserved for client reconciliation. The redesign does not treat every historical video as a new role, or every credit as a release. Existing collection members suppress initial collection bootstrap, preserving any content already entered during review.
 
 Storybook and browser fixtures contain the complete Figma examples for reviewing every layout. Their `example.invalid` destinations are test data and do not enter the seed migration. Persistent staging/production uploads retain the separate configuration gate described in [media storage](media-storage.md); Review Apps and browser tests use isolated disposable storage.
+
+## Concurrent CMS edits
+
+A draft keeps the snapshot the editor reviewed. The API reloads the affected records under the page or page registry lock and checks that snapshot before writing. If an edit conflicts, the editor keeps the draft open. Copy any changes you want to keep, refresh the page, and review the current version before publishing again.
+
+| Operation                                    | State the request must include                                                                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change page settings                         | Send the original value alongside each changed field. Use `expected_title`, `expected_slug`, or `expected_primary_action`. The action label and URL form one value. |
+| Edit a record, image slot, or Music practice | Send the original `revision`. Ordering and featured status change independently.                                                                                    |
+| Delete a record                              | Send its quoted revision in `If-Match`. For a content entry, also send `expected_featured=true` or `expected_featured=false` in the query string.                   |
+| Reorder a collection                         | Send the original ordered IDs in `expected_ids`.                                                                                                                    |
+| Change the featured entry                    | Send `expected_item_id`, including an explicit `null` for an empty selection. Include `target_revision` when selecting an entry.                                    |
+
+For a new write operation, define what it can replace and capture that state when the editor opens. Use `RevisionedUpdateSerializer` for record edits and the shared checks in `portfolio/services/preconditions.py` under the lock. Add the operation to [the API contract tests](../portfolio/tests/test_write_preconditions.py). A retry of a creation or upload reuses its idempotency key to prevent duplicates.

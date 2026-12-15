@@ -97,8 +97,6 @@ it('binds navigation, token storage and timers to its owning window', async () =
   services.session.change('username', 'Editor');
   services.session.change('password', 'Password');
   await services.session.login();
-  vi.advanceTimersByTime(1000);
-  await Promise.resolve();
   expect(window.sessionStorage.getItem(tokenKey)).toBe('abc');
   services.session.navigate('/voiceover');
   expect(services.session.getSnapshot().path).toBe('/voiceover');
@@ -138,4 +136,24 @@ it('binds navigation, token storage and timers to its owning window', async () =
   services.dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('uses the server upload limit before making any request', async () => {
+  const limit = document.createElement('meta');
+  limit.name = 'media-upload-max-bytes';
+  limit.content = '3';
+  document.head.append(limit);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { media } = browserServices(window);
+    const file = new File(['four'], 'large.png', { type: 'image/png' });
+    expect((await media.upload({ file, credit: '', sourceUrl: '' })).ok).toBe(
+      false,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    limit.remove();
+    vi.unstubAllGlobals();
+  }
 });

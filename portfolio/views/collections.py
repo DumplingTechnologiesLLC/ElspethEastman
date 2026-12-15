@@ -1,7 +1,7 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
-from portfolio.api import ContentAPIView
+from portfolio.api import ContentAPIView, ContentCreateAPIView
 from portfolio.models import Eyebrow, TriviaItem
 from portfolio.serializers.collection_input import (
     EyebrowCreateSerializer, EyebrowPatchSerializer, TriviaCreateSerializer, TriviaPatchSerializer,
@@ -9,13 +9,14 @@ from portfolio.serializers.collection_input import (
 from portfolio.serializers.eyebrow import EyebrowSerializer
 from portfolio.serializers.trivia import TriviaSerializer
 from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 from portfolio.services.owned_collections import OwnedCollection
 
 
-class OwnedCollectionAPIView(ContentAPIView):
+class OwnedCollectionAPIView(ContentCreateAPIView):
     """Write one collection while keeping its owner and ordering server-owned."""
 
-    def post(self, request):
+    def create(self, request):
         serializer = self.create_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -26,18 +27,20 @@ class OwnedCollectionAPIView(ContentAPIView):
 
 class OwnedCollectionDetailAPIView(ContentAPIView):
     def patch(self, request, item_id):
-        serializer = self.patch_serializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
         page_id = get_object_or_404(self.collection.queryset(), public_id=item_id).page_id
         with locked_page(page_id) as page:
-            row = get_object_or_404(self.collection.queryset(), public_id=item_id)
+            row = get_object_or_404(self.collection.queryset(), page=page, public_id=item_id)
+            serializer = self.patch_serializer(row, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
             row = self.collection.update(page, row, serializer.validated_data)
             return Response(self.read_serializer(row).data)
 
     def delete(self, request, item_id):
         page_id = get_object_or_404(self.collection.queryset(), public_id=item_id).page_id
         with locked_page(page_id) as page:
-            self.collection.delete(page, get_object_or_404(self.collection.queryset(), public_id=item_id))
+            row = get_object_or_404(self.collection.queryset(), page=page, public_id=item_id)
+            require_delete_revision(request, self.read_serializer, row)
+            self.collection.delete(page, row)
         return Response(status=204)
 
 

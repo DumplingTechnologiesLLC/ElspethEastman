@@ -1,13 +1,12 @@
 from rest_framework import serializers
 
 from portfolio.models import ContentEntry
+from portfolio.serializers.revisions import CollectionRecordSerializer, RevisionedUpdateSerializer
 from portfolio.serializers.input import LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
 from portfolio.serializers.link import expand_link_input, link_value
 
 
-class CurrentItemSerializer(serializers.ModelSerializer):
-    id = serializers.UUIDField(source="public_id", read_only=True)
-    page_id = serializers.UUIDField(source="page.public_id", read_only=True)
+class CurrentItemSerializer(CollectionRecordSerializer):
     link = serializers.SerializerMethodField()
 
     class Meta:
@@ -18,7 +17,7 @@ class CurrentItemSerializer(serializers.ModelSerializer):
         return link_value(item.action_label, item.action_url)
 
 
-class CurrentItemPatchSerializer(StrictInputSerializer):
+class CurrentItemInputSerializer(StrictInputSerializer):
     eyebrow = serializers.CharField(max_length=300)
     title = serializers.CharField(max_length=300)
     description = serializers.CharField()
@@ -28,5 +27,9 @@ class CurrentItemPatchSerializer(StrictInputSerializer):
         return expand_link_input({"action" if key == "link" else key: value for key, value in data.items()}, "action")
 
 
-class CurrentItemCreateSerializer(CurrentItemPatchSerializer, PageScopeSerializer):
+class CurrentItemPatchSerializer(RevisionedUpdateSerializer, CurrentItemInputSerializer):
+    snapshot_serializer = CurrentItemSerializer
+
+
+class CurrentItemCreateSerializer(CurrentItemInputSerializer, PageScopeSerializer):
     pass
