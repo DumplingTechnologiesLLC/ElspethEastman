@@ -786,13 +786,18 @@ const moveUp = (tab: Page, title: string, status: number) =>
     status,
   );
 
-const promote = (tab: Page, name: string) =>
-  actionResponse(tab, 'PATCH', '/api/v2/content/features/', () =>
-    tab
-      .getByRole('group', { name: name + ' editor controls', exact: true })
-      .last()
-      .getByRole('button', { name: 'Feature', exact: true })
-      .click(),
+const promote = (tab: Page, name: string, status = 200) =>
+  actionResponse(
+    tab,
+    'PATCH',
+    '/api/v2/content/features/',
+    () =>
+      tab
+        .getByRole('group', { name: name + ' editor controls', exact: true })
+        .last()
+        .getByRole('button', { name: 'Feature', exact: true })
+        .click(),
+    status,
   );
 
 it('preserves an earlier move when a second tab submits a stale list', async ({
@@ -969,4 +974,155 @@ it('refreshes after a committed save loses its response and retains the draft wi
     page.getByRole('button', { name: 'Edit Published once', exact: true }),
   ).toBeEnabled();
   expect(writes).toBe(1);
+});
+
+it('requires reviewing a changed entry before featuring it', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const initial = await aggregate(page, 'voiceover');
+  if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+  const target = initial.roles.find((row) => row.title === 'Cadence')!;
+  const other = await context.newPage();
+  await login(other, false, '/cms/voiceover');
+  await other
+    .getByRole('button', { name: 'Edit Cadence', exact: true })
+    .click();
+  const dialog = other.getByRole('dialog');
+  await fill(dialog, { Character: 'Renamed role' });
+  await publish(
+    other,
+    dialog,
+    'PATCH',
+    '/api/v2/content/entries/' + target.id + '/',
+  );
+  await other.close();
+  await promote(page, 'Cadence', 409);
+  await expect(page.getByText(/This entry changed/).first()).toBeVisible();
+  const after = await aggregate(page, 'voiceover');
+  expect('roles' in after && after.feature).toEqual(initial.feature);
+  await page.reload();
+  await promote(page, 'Renamed role');
+  await expect(
+    page.getByRole('button', { name: 'Open Renamed role', exact: true }),
+  ).toHaveCount(2);
+});
+
+const mediaPath = '/api/v2/media/assets/';
+const uploadRoleImage = (page: Page, name: string) =>
+  actionResponse<{ id: string }>(
+    page,
+    'POST',
+    mediaPath,
+    () =>
+      page
+        .getByRole('dialog')
+        .getByLabel('Choose image')
+        .setInputFiles('portfolio/static/portfolio/v1/' + name + '.jpg'),
+    201,
+  );
+async function editTristana(page: Page) {
+  await login(page, false, '/cms/voiceover');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .first()
+    .click();
+  return page.getByRole('dialog');
+}
+
+it('clears saved attribution before a replacement image can be chosen', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const credit = dialog.getByLabel(/^New image credit/);
+  const source = dialog.getByLabel(/^New image source URL/);
+  await credit.fill('First credit');
+  await source.fill('https://example.invalid/first');
+  await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByLabel('Choose image')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Remove image' }).click();
+  await expect(credit).toHaveValue('');
+  await expect(source).toHaveValue('');
+  await credit.fill('Second credit');
+  const second = await uploadRoleImage(page, 'cadence');
+  await expect(credit).toBeDisabled();
+  const before = await aggregate(page, 'voiceover');
+  if (!('roles' in before)) throw new Error('Expected voiceover roles');
+  const entry = before.roles.find((row) => row.title === 'Tristana')!;
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/content/entries/' + entry.id + '/',
+  );
+  const after = await aggregate(page, 'voiceover');
+  expect(
+    'roles' in after &&
+      after.roles.find((row) => row.id === entry.id)?.image?.asset,
+  ).toMatchObject({
+    id: second.id,
+    credit: 'Second credit',
+    source_url: '',
+  });
+});
+
+it('recovers a lost upload reply and accepts a different image without a key conflict', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    let lost = 0;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (
+        lost < 2 &&
+        response.url.endsWith('/api/v2/media/assets/') &&
+        response.status === 201
+      ) {
+        lost++;
+        await response.clone().json();
+        throw new TypeError('Simulated lost reply');
+      }
+      return response;
+    };
+  });
+  const dialog = await editTristana(page);
+  await fill(dialog, { Summary: 'Unsaved role changes' });
+  const first = await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  const retry = await uploadRoleImage(page, 'tristana');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  expect(retry.id).toBe(first.id);
+  const next = await uploadRoleImage(page, 'cadence');
+  expect(next.id).not.toBe(first.id);
+  await expect(dialog.getByLabel('Choose image')).toBeDisabled();
+  await expect(dialog.getByLabel(/^Summary/)).toHaveValue(
+    'Unsaved role changes',
+  );
+});
+
+it('blocks over-limit files in the editor before upload', async ({ page }) => {
+  const dialog = await editTristana(page);
+  const limit = Number(
+    await page
+      .locator('meta[name="media-upload-max-bytes"]')
+      .getAttribute('content'),
+  );
+  expect(limit).toBe(10 * 1024 * 1024);
+  let requests = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith(mediaPath)) requests++;
+  });
+  await dialog
+    .getByLabel('Choose image')
+    .setInputFiles({
+      name: 'large.png',
+      mimeType: 'image/png',
+      buffer: Buffer.alloc(limit + 1),
+    });
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Choose an image no larger',
+  );
+  expect(requests).toBe(0);
 });
