@@ -14,6 +14,7 @@ export interface CopyInput extends KeyedPageScope {
   readonly value: string;
 }
 export interface CopyChanges extends KeyedPageScope {
+  readonly expectedRevision?: string;
   readonly kind?: CopyKind;
   readonly value?: string;
 }
