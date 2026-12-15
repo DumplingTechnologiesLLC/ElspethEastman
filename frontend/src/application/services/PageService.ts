@@ -88,6 +88,7 @@ export class PageService
   private content: PageContent | null = null;
   private pending: Promise<ContentResult<PageContent>> | undefined;
   private version = 0;
+  private editors = 0;
   private consumers = 0;
   readonly eyebrows: PageController['eyebrows'];
   readonly trivia: PageController['trivia'];
@@ -164,10 +165,16 @@ export class PageService
       (input) => ({ ...input, pageId }),
     );
   }
-  start = () => {
+  start = (editor = false) => {
+    const enteringEditor = editor && this.editors === 0;
     this.consumers++;
-    if (this.consumers === 1) void this.load();
+    if (editor) this.editors++;
+    // Reuse public reads, but open editors on fresh data. An in-flight save
+    // owns reconciliation until it publishes the canonical response.
+    if (enteringEditor && !this.getSnapshot().mutating) this.content = null;
+    if (this.consumers === 1 || enteringEditor) void this.load();
     return () => {
+      if (editor) this.editors--;
       this.consumers--;
       if (this.consumers === 0) this.version++;
     };
@@ -178,7 +185,7 @@ export class PageService
       this.patch({ content: this.content, status: 'ready', error: null });
       return;
     }
-    this.patch({ status: 'loading', error: null });
+    this.patch({ content: null, status: 'loading', error: null });
     this.pending ??= this.repository
       .page(this.pageId)
       .catch((): ContentResult<PageContent> => ({

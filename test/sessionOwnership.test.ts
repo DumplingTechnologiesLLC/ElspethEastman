@@ -83,7 +83,7 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
                 Authorization: 'Token old-token',
               }),
             })
-          : undefined,
+          : { signal: expect.any(AbortSignal) },
       ),
     );
     await services.session.logout();
