@@ -34,22 +34,32 @@ export function sharedPlan(
         PageKind.Streaming,
         PageKind.Press,
       ].includes(content.kind);
+      const initial = emptyDraft('Page settings', [
+        field(Key.Title, 'Navigation title', content.page.title),
+        ...(content.kind === PageKind.Home
+          ? []
+          : [field(Key.Slug, 'URL slug', content.page.slug)]),
+        ...(hasAction ? actionFields(content.page.primaryAction, false) : []),
+      ]);
       return {
-        draft: emptyDraft('Page settings', [
-          field(Key.Title, 'Navigation title', content.page.title),
-          ...(content.kind === PageKind.Home
-            ? []
-            : [field(Key.Slug, 'URL slug', content.page.slug)]),
-          ...(hasAction ? actionFields(content.page.primaryAction, false) : []),
-        ]),
-        save: (draft) =>
-          page.metadata({
-            title: value(draft, Key.Title),
-            ...(content.kind === PageKind.Home
-              ? {}
-              : { slug: value(draft, Key.Slug) }),
-            ...(hasAction ? { primaryAction: actionInput(draft) } : {}),
-          }),
+        draft: initial,
+        save: async (draft) => {
+          const changed = (key: Key) =>
+            value(draft, key) !== value(initial, key);
+          const changes = {
+            ...(changed(Key.Title) ? { title: value(draft, Key.Title) } : {}),
+            ...(content.kind !== PageKind.Home && changed(Key.Slug)
+              ? { slug: value(draft, Key.Slug) }
+              : {}),
+            ...(hasAction &&
+            (changed(Key.ActionLabel) || changed(Key.ActionUrl))
+              ? { primaryAction: actionInput(draft) }
+              : {}),
+          };
+          if (Object.keys(changes).length === 0)
+            return { ok: true, value: content.page };
+          return page.metadata(changes);
+        },
       };
     }
     case 'image': {
