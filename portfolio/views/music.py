@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
+from portfolio.api import ContentCreateAPIView
 from portfolio.api import ContentAPIView
 from portfolio.models import MusicFeature, MusicRelease
 from portfolio.serializers.input import parse_page_scope
@@ -20,8 +21,10 @@ class MusicFeatureAPIView(ContentAPIView):
             return Response(MusicFeatureSerializer(save_music_feature(feature, serializer.validated_data)).data)
 
 
-class MusicReleaseAPIView(ContentAPIView):
-    def post(self, request):
+class MusicReleaseAPIView(ContentCreateAPIView):
+    read_serializer = MusicReleaseSerializer
+
+    def create(self, request):
         serializer = MusicReleaseCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

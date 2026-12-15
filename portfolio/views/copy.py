@@ -2,7 +2,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from portfolio.api import ContentAPIView
+from portfolio.api import ContentCreateAPIView
 from portfolio.models import PageCopy
 from portfolio.serializers.collection_revision import require_update_revision
 from portfolio.serializers.copy import CopyBlockSerializer
@@ -11,8 +11,10 @@ from portfolio.serializers.input import KeyedScopeSerializer
 from portfolio.services.ownership import append_position, locked_page, require_delete_revision
 
 
-class CopyAPIView(ContentAPIView):
-    def post(self, request):
+class CopyAPIView(ContentCreateAPIView):
+    read_serializer = CopyBlockSerializer
+
+    def create(self, request):
         serializer = CopyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
