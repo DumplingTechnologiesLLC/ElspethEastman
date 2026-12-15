@@ -69,6 +69,7 @@ import {
   withoutRecord,
 } from './pageContent/shared';
 import {
+  isFeaturedPage,
   withEntry,
   withoutEntry,
   withFeaturedItem,
@@ -86,10 +87,10 @@ export class PageService
   implements PageController
 {
   private content: PageContent | null = null;
-  private pending:
-    | { revision: number; reply: Promise<ContentResult<PageContent>> }
-    | undefined;
+  private pending: Promise<ContentResult<PageContent>> | undefined;
   private version = 0;
+  private refreshRequired = false;
+  private editors = 0;
   private consumers = 0;
   readonly eyebrows: PageController['eyebrows'];
   readonly trivia: PageController['trivia'];
@@ -166,10 +167,16 @@ export class PageService
       (input) => ({ ...input, pageId }),
     );
   }
-  start = () => {
+  start = (editor = false) => {
+    const enteringEditor = editor && this.editors === 0;
     this.consumers++;
-    if (this.consumers === 1) void this.load();
+    if (editor) this.editors++;
+    // Reuse public reads, but open editors on fresh data. An in-flight save
+    // owns reconciliation until it publishes the canonical response.
+    if (enteringEditor && !this.getSnapshot().mutating) this.content = null;
+    if (this.consumers === 1 || enteringEditor) void this.load();
     return () => {
+      if (editor) this.editors--;
       this.consumers--;
       if (this.consumers === 0) this.version++;
     };
@@ -180,40 +187,17 @@ export class PageService
       this.patch({ content: this.content, status: 'ready', error: null });
       return;
     }
-    this.patch({ status: 'loading', error: null });
-    this.pending ??= {
-      revision: this.session.revision(),
-      reply: this.repository
-        .page(this.pageId)
-        .catch((): ContentResult<PageContent> => ({
-          ok: false,
-          error: {
-            status: null,
-            detail: 'Could not load this page. Please try again.',
-            fields: {},
-          },
-        })),
-    };
-    const { revision, reply } = this.pending;
-    let result = await reply;
+    this.patch({ content: null, status: 'loading', error: null });
+    this.pending ??= this.readPage();
+    const result = await this.pending;
     this.pending = undefined;
-    if (result.ok && result.value.page.id !== this.pageId)
-      result = {
-        ok: false,
-        error: {
-          status: null,
-          detail: 'Could not load this page. Please try again.',
-          fields: {},
-        },
-      };
-    if (result.ok) this.content = result.value;
+    if (result.ok) {
+      this.content = result.value;
+      this.refreshRequired = false;
+    }
     if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
-      if (result.error.status === 403) {
-        this.session.expire(this.session.getSnapshot().path, revision);
-        return;
-      }
       this.alerts.show({
         title: 'Could not load the page',
         content: result.error.detail,
@@ -224,9 +208,39 @@ export class PageService
     this.patch({ content: result.value, status: 'ready' });
   };
 
+  private async readPage(): Promise<ContentResult<PageContent>> {
+    const unavailable = rejectContent(
+      'Could not load this page. Please try again.',
+    );
+    const result = await this.repository
+      .page(this.pageId)
+      .catch(() => unavailable);
+    return result.ok && result.value.page.id !== this.pageId
+      ? unavailable
+      : result;
+  }
+
+  // A lost response can follow a committed write. Keep the editor mounted and
+  // its draft intact while checking the server. Never replay a write here.
+  private async refreshUnconfirmedWrite() {
+    this.refreshRequired = true;
+    const current = await this.readPage();
+    if (!current.ok)
+      return rejectContent(
+        'Could not confirm the save. Check your connection and try again to refresh the page before saving.',
+      );
+    this.content = current.value;
+    this.refreshRequired = false;
+    this.patch({ content: current.value, error: null });
+    this.site.updatePage(current.value.page);
+    return rejectContent(
+      'Could not confirm the save. The page was refreshed. Check the saved content before trying again.',
+    );
+  }
+
   private async mutate<T>(
-    request: () => Promise<ContentResult<T>>,
-    reconcile: (content: PageContent, value: T) => PageContent,
+    request: (content: PageContent) => Promise<ContentResult<T>>,
+    reconcile: (content: PageContent, value: T) => PageContent | null,
     allow: (content: PageContent) => boolean = () => true,
     options: MutationOptions<T> = {},
   ): Promise<ContentResult<T>> {
@@ -244,7 +258,21 @@ export class PageService
     const revision = this.session.revision();
     let result: ContentResult<T>;
     try {
-      result = await request();
+      if (this.refreshRequired) result = await this.refreshUnconfirmedWrite();
+      else {
+        result = await request(content).catch(() =>
+          rejectContent('Could not confirm the save.'),
+        );
+        if (!result.ok) {
+          const { status } = result.error;
+          if (
+            status === null ||
+            status >= 500 ||
+            (status >= 200 && status < 300)
+          )
+            result = await this.refreshUnconfirmedWrite();
+        }
+      }
       if (result.ok) {
         const next = reconcile(content, result.value);
         if (next === content)
@@ -253,7 +281,10 @@ export class PageService
           );
         else {
           this.content = next;
-          this.patch({ content: next, error: null });
+          // A successful write can invalidate the cached selection. Keep the
+          // save successful even if the follow-up read needs a retry.
+          if (next === null) await this.load();
+          else this.patch({ content: next, error: null });
           options.after?.(result.value);
         }
       }
@@ -278,15 +309,17 @@ export class PageService
     source: OwnedCollectionRepository<T, Input>,
     policy: CollectionPolicy<T>,
     own: (input: Omit<Input, 'pageId'>) => Input,
-    upsert: (content: PageContent, value: T) => PageContent = (
+    upsert: (content: PageContent, value: T) => PageContent | null = (
       content,
       value,
     ) =>
       value.pageId === this.pageId
         ? policy.replace(content, upsertRecord(policy.rows(content)!, value))
         : content,
-    remove: (content: PageContent, id: string) => PageContent = (content, id) =>
-      policy.replace(content, withoutRecord(policy.rows(content)!, id)),
+    remove: (content: PageContent, id: string) => PageContent | null = (
+      content,
+      id,
+    ) => policy.replace(content, withoutRecord(policy.rows(content)!, id)),
     afterRemove?: (id: string) => void,
   ): PageCollectionController<T, Input> {
     const allowed = (content: PageContent) =>
@@ -310,12 +343,12 @@ export class PageService
             value.id === id ? upsert(content, value) : content,
           (content) => member(content, id),
         ),
-      remove: (id) =>
+      remove: (original) =>
         this.mutate(
-          () => source.remove(id),
-          (content) => remove(content, id),
-          (content) => member(content, id),
-          { after: () => afterRemove?.(id) },
+          () => source.remove(original),
+          (content) => remove(content, original.id),
+          (content) => member(content, original.id),
+          { after: () => afterRemove?.(original.id) },
         ),
     };
   }
@@ -341,9 +374,13 @@ export class PageService
           value.key === input.key ? withCopy(content, value) : content,
         (content) => content.copy.some((row) => row.key === input.key),
       ),
-    remove: (key) =>
+    remove: (key, expectedRevision) =>
       this.mutate(
-        () => this.repository.copy.remove({ pageId: this.pageId, key }),
+        () =>
+          this.repository.copy.remove(
+            { pageId: this.pageId, key },
+            expectedRevision,
+          ),
         (content) => withoutCopy(content, key),
         (content) => content.copy.some((row) => row.key === key),
       ),
@@ -363,18 +400,35 @@ export class PageService
       (content) => content.kind === PageKind.Music,
     );
   feature: PageController['feature'] = (itemId) => {
-    const input = { pageId: this.pageId, itemId };
+    const current = this.content;
+    const input = {
+      pageId: this.pageId,
+      itemId,
+      targetRevision: current
+        ? (entryPolicy.rows(current)?.find((entry) => entry.id === itemId)
+            ?.revision ?? null)
+        : null,
+      expectedItemId:
+        current && isFeaturedPage(current) ? current.feature.itemId : null,
+    };
     return this.mutate(
       () => this.repository.feature(input),
       withFeaturedItem,
-      (content) => withFeaturedItem(content, input) !== content,
+      (content) =>
+        (itemId === null || input.targetRevision !== null) &&
+        withFeaturedItem(content, input) !== content,
       { validation: 'toast' },
     );
   };
   reorder: PageController['reorder'] = (input) => {
     const scoped = { ...input, pageId: this.pageId };
     return this.mutate(
-      () => this.repository.reorder(scoped),
+      (content) =>
+        this.repository.reorder({
+          ...scoped,
+          // The membership check below validates the collection and its section.
+          expectedIds: collectionIds(content, scoped)!,
+        }),
       (content, value) =>
         value.collection === input.collection && value.section === input.section
           ? withCollectionOrder(content, value)

@@ -3,6 +3,8 @@ import {
   aHomeDTO,
   aVoiceoverDTO,
   aMusicDTO,
+  aMusicFeatureDTO,
+  aReleaseDTO,
   aStreamingDTO,
   aPressDTO,
   aBioDTO,
@@ -37,6 +39,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aVoiceoverDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: entry,
@@ -44,6 +47,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aStreamingDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: entry,
@@ -51,6 +55,7 @@ const cases = [
   {
     type: PageCollection.ContentEntries,
     port: 'entries',
+    revision: 'original-entry-revision',
     dto: aPressDTO(),
     id: '00000000-0000-4000-8000-000000000028',
     expected: {
@@ -62,6 +67,7 @@ const cases = [
   {
     type: PageCollection.Releases,
     port: 'releases',
+    revision: 'original-release-revision',
     dto: aMusicDTO(),
     id: '00000000-0000-4000-8000-000000000032',
     expected: {
@@ -77,6 +83,7 @@ const cases = [
   {
     type: PageCollection.StreamClips,
     port: 'clips',
+    revision: 'original-clip-revision',
     dto: aStreamingDTO(),
     id: '00000000-0000-4000-8000-00000000003c',
     expected: {
@@ -89,6 +96,7 @@ const cases = [
   {
     type: PageCollection.Appearances,
     port: 'appearances',
+    revision: 'original-appearance-revision',
     dto: aPressDTO(),
     id: '00000000-0000-4000-8000-000000000046',
     expected: { year: '2026', title: 'Convention', format: 'Panel', url: null },
@@ -96,6 +104,7 @@ const cases = [
   {
     type: PageCollection.BioChapters,
     port: 'chapters',
+    revision: 'original-chapter-revision',
     dto: aBioDTO(),
     id: '00000000-0000-4000-8000-000000000050',
     expected: {
@@ -107,6 +116,7 @@ const cases = [
   {
     type: PageCollection.CurrentItems,
     port: 'currentItems',
+    revision: 'original-current-revision',
     dto: aBioDTO(),
     id: '00000000-0000-4000-8000-00000000005a',
     expected: {
@@ -139,15 +149,20 @@ function change(draft: ContentDraft, key: Key, next: string): ContentDraft {
 
 it.each(cases)(
   'builds typed $type inputs for $dto.kind create/edit/delete without copying server fields',
-  async ({ type, port, dto, id, expected }) => {
+  async ({ type, port, dto, id, expected, revision }) => {
     const { page, plan } = fixture(toPageContent(dto));
     const edit = plan({ type, id })!;
     expect(edit.draft.canDelete).toBe(true);
     expect(validateDraft(edit.draft)).toBeNull();
     await edit.save(edit.draft);
-    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(id, expected);
+    expect(page[port].update).toHaveBeenCalledExactlyOnceWith(id, {
+      ...expected,
+      expectedRevision: revision,
+    });
     await edit.remove!();
-    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id);
+    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id, revision }),
+    );
     const create = plan({ type, id: null })!;
     expect(create.draft.canDelete).toBe(false);
     expect(create.remove).toBeUndefined();
@@ -158,6 +173,82 @@ it.each(cases)(
     ).toBeNull();
   },
 );
+
+it('keeps the revision of an open entry draft when the page receives newer data', async () => {
+  const { page, plan } = fixture(toPageContent(aVoiceoverDTO()));
+  const target = {
+    type: PageCollection.ContentEntries,
+    id: anEntryDTO().id,
+  } as const;
+  const opened = plan(target)!;
+  page.publish({
+    ...page.getSnapshot(),
+    content: toPageContent(
+      aVoiceoverDTO({
+        roles: [anEntryDTO({ revision: 'updated-entry-revision' })],
+      }),
+    ),
+  });
+  await opened.save(opened.draft);
+  await opened.remove!();
+  expect(page.entries.remove).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: target.id,
+      revision: 'original-entry-revision',
+      isFeatured: false,
+    }),
+  );
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    target.id,
+    expect.objectContaining({ expectedRevision: 'original-entry-revision' }),
+  );
+  const reopened = plan(target)!;
+  await reopened.save(reopened.draft);
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    target.id,
+    expect.objectContaining({ expectedRevision: 'updated-entry-revision' }),
+  );
+});
+
+it('keeps each Music draft tied to its original revision until reopened', async () => {
+  const { page, plan } = fixture(toPageContent(aMusicDTO()));
+  const practice = { type: 'practice' } as const;
+  const release = {
+    type: PageCollection.Releases,
+    id: aReleaseDTO().id,
+  } as const;
+  const openPractice = plan(practice)!;
+  const openRelease = plan(release)!;
+  page.publish({
+    ...page.getSnapshot(),
+    content: toPageContent(
+      aMusicDTO({
+        feature: aMusicFeatureDTO({ revision: 'new-practice' }),
+        releases: [aReleaseDTO({ revision: 'new-release' })],
+      }),
+    ),
+  });
+  await openPractice.save(openPractice.draft);
+  await openRelease.save(openRelease.draft);
+  expect(page.practice).toHaveBeenLastCalledWith(
+    expect.objectContaining({ expectedRevision: 'original-practice-revision' }),
+  );
+  expect(page.releases.update).toHaveBeenLastCalledWith(
+    release.id,
+    expect.objectContaining({ expectedRevision: 'original-release-revision' }),
+  );
+  const nextPractice = plan(practice)!;
+  const nextRelease = plan(release)!;
+  await nextPractice.save(nextPractice.draft);
+  await nextRelease.save(nextRelease.draft);
+  expect(page.practice).toHaveBeenLastCalledWith(
+    expect.objectContaining({ expectedRevision: 'new-practice' }),
+  );
+  expect(page.releases.update).toHaveBeenLastCalledWith(
+    release.id,
+    expect.objectContaining({ expectedRevision: 'new-release' }),
+  );
+});
 
 it('rejects collections on pages that do not own them', () => {
   const { plan } = fixture(toPageContent(aHomeDTO()));
@@ -172,6 +263,7 @@ it('keeps the practice singleton independent and strips temporary fact keys on s
   expect(practice.draft.rows).toMatchObject({ max: 2 });
   await practice.save(practice.draft);
   expect(page.practice).toHaveBeenCalledExactlyOnceWith({
+    expectedRevision: 'original-practice-revision',
     title: 'Cello',
     eyebrow: 'Practice',
     description: 'Practice notes',

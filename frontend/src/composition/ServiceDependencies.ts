@@ -4,6 +4,7 @@ import type { Http } from '../domain/ports/Http';
 import type { Navigation } from '../domain/ports/Navigation';
 import type { TokenStorage } from '../domain/ports/TokenStorage';
 export interface ServiceDependencies {
+  maxUploadBytes?: number | undefined;
   http: Http;
   identifiers: IdentifierSource;
   tokens: TokenStorage;

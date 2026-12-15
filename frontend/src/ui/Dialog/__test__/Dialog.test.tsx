@@ -60,3 +60,21 @@ it('contains focus restoration when the opener was removed or was not an HTML el
   second.unmount();
   svg.remove();
 });
+
+it('keeps Tab inside a pending dialog with no enabled controls', () => {
+  render(
+    <Dialog
+      title="Publishing"
+      context="Portfolio"
+      dismissible={false}
+      onClose={vi.fn()}
+    >
+      <button disabled>Publishing…</button>
+    </Dialog>,
+  );
+  const dialog = screen.getByRole('dialog');
+  const focus = vi.spyOn(dialog, 'focus');
+  expect(fireEvent.keyDown(dialog, { key: 'Tab' })).toBe(false);
+  expect(focus).toHaveBeenCalledOnce();
+  expect(dialog).toHaveAttribute('open');
+});

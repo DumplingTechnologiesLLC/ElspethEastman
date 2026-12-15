@@ -4,7 +4,6 @@ import { mockServices } from '../../../../../test/mockServices';
 import {
   aHomeDTO,
   aVoiceoverDTO,
-  anImageUseDTO,
   aCopyDTO,
 } from '../../../../../test/contentFixtures';
 import { toPageContent } from '../../../application/mappers/contentAggregate';
@@ -50,13 +49,7 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
           section: 'other',
         }),
       ],
-      images: [
-        {
-          page_id: '00000000-0000-4000-8000-000000000001',
-          key: 'hero',
-          image: anImageUseDTO(),
-        },
-      ],
+      images: [{ ...aHomeDTO().images[0]!, key: 'hero' }],
     }),
   );
   act(() =>

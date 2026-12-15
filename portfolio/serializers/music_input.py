@@ -1,7 +1,9 @@
 from rest_framework import serializers
 
 from portfolio.serializers.image_input import ImageUseInputSerializer
+from portfolio.serializers.revisions import RevisionedUpdateSerializer
 from portfolio.serializers.input import CompleteInputSerializer, LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
+from portfolio.serializers.music import MusicFeatureSerializer, MusicReleaseSerializer
 
 
 class PracticeFactInputSerializer(CompleteInputSerializer):
@@ -9,7 +11,8 @@ class PracticeFactInputSerializer(CompleteInputSerializer):
     value = serializers.CharField(max_length=500)
 
 
-class MusicFeatureInputSerializer(PageScopeSerializer):
+class MusicFeatureInputSerializer(RevisionedUpdateSerializer, PageScopeSerializer):
+    snapshot_serializer = MusicFeatureSerializer
     eyebrow = serializers.CharField(max_length=300)
     title = serializers.CharField(max_length=300)
     description = serializers.CharField()
@@ -18,7 +21,7 @@ class MusicFeatureInputSerializer(PageScopeSerializer):
     action = LinkInputSerializer()
 
 
-class MusicReleasePatchSerializer(StrictInputSerializer):
+class MusicReleaseInputSerializer(StrictInputSerializer):
     year = serializers.CharField(max_length=20, allow_blank=True)
     format = serializers.CharField(max_length=200)
     title = serializers.CharField(max_length=300)
@@ -28,5 +31,9 @@ class MusicReleasePatchSerializer(StrictInputSerializer):
     action = LinkInputSerializer()
 
 
-class MusicReleaseCreateSerializer(MusicReleasePatchSerializer, PageScopeSerializer):
+class MusicReleasePatchSerializer(RevisionedUpdateSerializer, MusicReleaseInputSerializer):
+    snapshot_serializer = MusicReleaseSerializer
+
+
+class MusicReleaseCreateSerializer(MusicReleaseInputSerializer, PageScopeSerializer):
     pass

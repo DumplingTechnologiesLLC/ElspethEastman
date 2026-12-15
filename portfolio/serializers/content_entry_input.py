@@ -4,7 +4,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
+from portfolio.serializers.content_entry import ContentEntrySerializer
 from portfolio.serializers.image_input import ImageUseInputSerializer
+from portfolio.serializers.revisions import RevisionedUpdateSerializer
 from portfolio.serializers.input import CompleteInputSerializer, LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
 from portfolio.services.content_entries import save_entry, validate_entry
 
@@ -28,7 +30,7 @@ class MetadataInputSerializer(CompleteInputSerializer):
     value = serializers.CharField()
 
 
-class ContentEntryPatchSerializer(StrictInputSerializer):
+class ContentEntryInputSerializer(StrictInputSerializer):
     title = serializers.CharField(max_length=300)
     eyebrow = serializers.CharField(max_length=300)
     description = serializers.CharField()
@@ -48,11 +50,15 @@ class ContentEntryPatchSerializer(StrictInputSerializer):
         validate_entry(self.context["page"], self.instance, data)
         return data
 
+
+class ContentEntryPatchSerializer(RevisionedUpdateSerializer, ContentEntryInputSerializer):
+    snapshot_serializer = ContentEntrySerializer
+
     def update(self, instance, validated_data):
         return save_entry(self.context["page"], instance, validated_data)
 
 
-class ContentEntryCreateSerializer(ContentEntryPatchSerializer, PageScopeSerializer):
+class ContentEntryCreateSerializer(ContentEntryInputSerializer, PageScopeSerializer):
     def create(self, validated_data):
         validated_data.pop("page_id")
         return save_entry(self.context["page"], None, validated_data)
