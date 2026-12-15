@@ -10,7 +10,9 @@ export default defineConfig({
   maxFailures: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 30_000,
-  globalTimeout: 15 * 60_000,
+  // The single worker shares one CMS database across browsers. Reserve four
+  // minutes of the 25-minute CI job for setup and artifact collection.
+  globalTimeout: (process.env.CI ? 21 : 15) * 60_000,
   expect: {
     timeout: 10_000,
     toHaveScreenshot: {
