@@ -127,11 +127,13 @@ it('keeps copy addresses required without allowing an update to move sections', 
     writePageImage({
       pageId: '00000000-0000-4000-8000-000000000001',
       key: 'hero',
+      expectedRevision: 'hero-revision',
       image,
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000001',
     key: 'hero',
+    revision: 'hero-revision',
     image: imageDTO,
   });
 });

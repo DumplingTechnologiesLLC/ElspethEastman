@@ -285,13 +285,16 @@ it('updates registry metadata and keyed copy/image content from canonical respon
   const slot = home.images[0]!;
   const canonical = {
     ...slot,
+    revision: 'updated-revision',
     image: { ...slot.image, altText: 'Canonical alt' },
   };
   repository.image.mockResolvedValue({ ok: true, value: canonical });
-  await service.image({ key: slot.key, image });
-  expect(service.getSnapshot().content!.images[0]!.image.altText).toBe(
-    'Canonical alt',
-  );
+  await service.image({
+    key: slot.key,
+    expectedRevision: slot.revision,
+    image,
+  });
+  expect(service.getSnapshot().content!.images[0]).toEqual(canonical);
   expect(repository.page).toHaveBeenCalledOnce();
 });
 
@@ -332,7 +335,9 @@ it('rejects unloaded, overlapping, unavailable, and unsupported mutations before
     await service.copy.update({ key: 'missing', value: 'Text' }),
   ).toMatchObject({ ok: false });
   expect(await service.copy.remove('missing')).toMatchObject({ ok: false });
-  expect(await service.image({ key: 'missing', image })).toMatchObject({
+  expect(
+    await service.image({ key: 'missing', expectedRevision: 'missing', image }),
+  ).toMatchObject({
     ok: false,
   });
   let finish!: () => void;
@@ -433,7 +438,11 @@ it('rejects canonical replies that change ownership, identity, or a keyed addres
     value: { ...home.images[0]!, key: 'different' },
   });
   expect(
-    await service.image({ key: home.images[0]!.key, image }),
+    await service.image({
+      key: home.images[0]!.key,
+      expectedRevision: home.images[0]!.revision,
+      image,
+    }),
   ).toMatchObject({ ok: false });
   expect(service.getSnapshot().content).toBe(home);
 });

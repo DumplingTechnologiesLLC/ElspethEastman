@@ -224,6 +224,7 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
   await repository.image({
     pageId: '00000000-0000-4000-8000-000000000001',
     key: 'hero',
+    expectedRevision: 'hero-revision',
     image,
   });
   expect(request).toHaveBeenLastCalledWith(
@@ -232,6 +233,7 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
     {
       page_id: '00000000-0000-4000-8000-000000000001',
       key: 'hero',
+      revision: 'hero-revision',
       image: imageDTO,
     },
     true,
