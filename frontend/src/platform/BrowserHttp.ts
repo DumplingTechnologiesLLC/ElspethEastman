@@ -51,7 +51,9 @@ export class BrowserHttp implements Http {
       const response = await this.fetcher(
         path,
         method === 'GET'
-          ? undefined
+          ? responseType === 'content'
+            ? { signal: AbortSignal.timeout(15_000) }
+            : undefined
           : {
               method,
               cache: 'no-cache',

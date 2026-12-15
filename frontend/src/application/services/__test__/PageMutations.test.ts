@@ -343,6 +343,10 @@ it('rejects unloaded, overlapping, unavailable, and unsupported mutations before
       }),
   );
   const pending = service.metadata({ title: 'First' });
+  const leave = service.start(true);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(service.getSnapshot().content).toBe(home);
+  leave();
   expect(service.getSnapshot().mutating).toBe(true);
   expect(await service.metadata({ title: 'Duplicate' })).toMatchObject({
     ok: false,
