@@ -16,6 +16,7 @@ from rest_framework.test import APIClient
 
 from portfolio.models import Appearance, CreationReceipt, MediaAsset, Page, PageKind
 from portfolio.tests.base import EmptyPortfolioTestCase
+from portfolio.serializers.media_upload import MediaUploadSerializer
 from portfolio.tests.test_media import image_file
 
 
@@ -83,6 +84,24 @@ class CreationReceiptTests(EmptyPortfolioTestCase):
             self.assertEqual(self.post(self.data).status_code, 403)
         del self.headers["HTTP_AUTHORIZATION"]
         self.assertEqual(self.post(self.data).status_code, 403)
+
+    @override_settings(MEDIA_UPLOAD_MAX_BYTES=1)
+    def test_upload_serializer_also_guards_direct_callers(self):
+        serializer = MediaUploadSerializer(data={"file": image_file()})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("file", serializer.errors)
+
+    @override_settings(MEDIA_UPLOADS_ENABLED=True)
+    def test_over_limit_uploads_are_rejected_before_hashing_or_storing(self):
+        limit = image_file().size
+        for budget, files in ((limit - 1, [image_file()]), (limit, [image_file(), image_file()])):
+            with self.subTest(budget=budget), override_settings(MEDIA_UPLOAD_MAX_BYTES=budget):
+                with patch("portfolio.services.creation.request_fingerprint") as fingerprint:
+                    response = self.client.post(UPLOADS, {"file": files}, **self.headers)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("file", response.json()["fields"])
+                    fingerprint.assert_not_called()
+        self.assertFalse(MediaAsset.objects.exists())
 
     @override_settings(MEDIA_UPLOADS_ENABLED=True)
     def test_upload_retries_do_not_write_a_second_file_or_reuse_a_key_for_different_bytes(self):
