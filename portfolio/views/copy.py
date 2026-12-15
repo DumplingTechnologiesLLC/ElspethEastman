@@ -7,7 +7,7 @@ from portfolio.models import PageCopy
 from portfolio.serializers.copy import CopyBlockSerializer
 from portfolio.serializers.copy_input import CopyCreateSerializer, CopyPatchSerializer, validate_copy_treatment
 from portfolio.serializers.input import KeyedScopeSerializer
-from portfolio.services.ownership import append_position, locked_page
+from portfolio.services.ownership import append_position, locked_page, require_delete_revision
 
 
 class CopyAPIView(ContentAPIView):
@@ -38,5 +38,7 @@ class CopyAPIView(ContentAPIView):
         serializer = KeyedScopeSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         with locked_page(serializer.validated_data["page_id"]) as page:
-            get_object_or_404(PageCopy, page=page, key=serializer.validated_data["key"]).delete()
+            row = get_object_or_404(PageCopy, page=page, key=serializer.validated_data["key"])
+            require_delete_revision(request, CopyBlockSerializer, row)
+            row.delete()
         return Response(status=204)
