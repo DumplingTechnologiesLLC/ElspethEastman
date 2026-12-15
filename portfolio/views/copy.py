@@ -4,6 +4,7 @@ from rest_framework.response import Response
 
 from portfolio.api import ContentAPIView
 from portfolio.models import PageCopy
+from portfolio.serializers.collection_revision import require_update_revision
 from portfolio.serializers.copy import CopyBlockSerializer
 from portfolio.serializers.copy_input import CopyCreateSerializer, CopyPatchSerializer, validate_copy_treatment
 from portfolio.serializers.input import KeyedScopeSerializer
@@ -28,6 +29,7 @@ class CopyAPIView(ContentAPIView):
         data = serializer.validated_data
         with locked_page(data.pop("page_id")) as page:
             row = get_object_or_404(PageCopy, page=page, key=data.pop("key"))
+            require_update_revision(CopyBlockSerializer, row, data.pop("revision"))
             validate_copy_treatment(page, row.section, data.get("kind", row.kind))
             for field, value in data.items():
                 setattr(row, field, value)

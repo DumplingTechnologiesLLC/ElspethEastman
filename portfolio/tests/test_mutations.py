@@ -26,16 +26,33 @@ class ContentMutationTests(TestCase):
 
     def test_page_metadata_keeps_identity_and_omitted_values_and_clears_external_action(self):
         endpoint = f"/api/v2/pages/{self.voice.public_id}/"
-        response = self.send("patch", endpoint, {"title": "Characters", "slug": "characters",
+        response = self.send("patch", endpoint, {"title": "Characters", "slug": "characters", "expected_primary_action": None,
                              "primary_action": {"label": "Play reel", "url": "https://example.invalid/reel"}})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["primary_action"], {"label": "Play reel", "href": "https://example.invalid/reel", "is_external": True})
         self.assertEqual(response.json()["id"], str(self.voice.public_id))
         self.assertEqual(response.json()["kind"], "voiceover")
         self.assertEqual(self.send("patch", endpoint, {"title": "Roles"}).json()["slug"], "characters")
-        self.assertEqual(self.send("patch", endpoint, {"primary_action": None}).json()["primary_action"], None)
+        self.assertEqual(self.send("patch", endpoint, {"primary_action": None, "expected_primary_action": {"label": "Play reel", "url": "https://example.invalid/reel"}}).json()["primary_action"], None)
         self.assertEqual(self.send("patch", f"/api/v2/pages/{self.home.public_id}/", {"slug": ""}).status_code, 200)
-        self.assertEqual(self.send("patch", f"/api/v2/pages/{self.bio.public_id}/", {"primary_action": None}).status_code, 200)
+        self.assertEqual(self.send("patch", f"/api/v2/pages/{self.bio.public_id}/", {"primary_action": None, "expected_primary_action": None}).status_code, 200)
+
+    def test_action_changes_require_the_original_label_and_url_without_blocking_other_settings(self):
+        endpoint = f"/api/v2/pages/{self.voice.public_id}/"
+        original = {"label": "Play", "url": "https://example.invalid/first"}
+        current = {**original, "url": "https://example.invalid/second"}
+        self.assert_invalid(self.send("patch", endpoint, {"primary_action": original}), "expected_primary_action")
+        self.assert_invalid(self.send("patch", endpoint, {"expected_primary_action": None}), "primary_action")
+        self.assertEqual(self.send("patch", endpoint, {"primary_action": original, "expected_primary_action": None}).status_code, 200)
+        self.assertEqual(self.send("patch", endpoint, {"primary_action": current, "expected_primary_action": original}).status_code, 200)
+        for expected, replacement in ((original, {**original, "label": "Watch"}), (original, None), (None, original),
+                                      ({**current, "label": "Play now"}, original)):
+            with self.subTest(expected=expected, replacement=replacement):
+                response = self.send("patch", endpoint, {"primary_action": replacement, "expected_primary_action": expected, "slug": "stale"})
+                self.assertEqual(response.status_code, 409)
+        saved = self.send("patch", endpoint, {"title": "Characters"}).json()
+        self.assertEqual(saved["primary_action"]["href"], current["url"])
+        self.assertEqual(saved["slug"], "voiceover")
 
     def test_page_metadata_rejects_invalid_routes_and_immutable_identity(self):
         for page, data, field in (
@@ -63,11 +80,14 @@ class ContentMutationTests(TestCase):
         self.assertEqual(second.json()["sort_order"], 1)
         self.assertEqual(second.json()["value"], "<b>Plain text</b>")
         address = {"page_id": str(self.home.public_id), "key": "intro-one"}
+        self.assert_invalid(self.send("patch", "/api/v2/pages/copy/", address), "revision")
+        address["revision"] = first.json()["revision"]
         updated = self.send("patch", "/api/v2/pages/copy/", {**address, "kind": "headline", "value": "Edited"})
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["id"], first.json()["id"])
         self.assertEqual(updated.json()["section"], "intro")
-        self.assertEqual(self.send("patch", "/api/v2/pages/copy/", address).json()["value"], "Edited")
+        self.assertEqual(self.send("patch", "/api/v2/pages/copy/", {**address, "value": "Stale"}).status_code, 409)
+        self.assertEqual(self.send("patch", "/api/v2/pages/copy/", {**address, "revision": updated.json()["revision"]}).json()["value"], "Edited")
         detail = f"/api/v2/pages/copy/?page_id={self.home.public_id}&key=intro-one"
         self.assertEqual(self.send("delete", detail).status_code, 428)
         self.headers["HTTP_IF_MATCH"] = '"{}"'.format(first.json()["revision"])
@@ -89,12 +109,13 @@ class ContentMutationTests(TestCase):
             with self.subTest(data=data):
                 self.assert_invalid(self.send("post", "/api/v2/pages/copy/", data), field)
         section_label = {**base, "key": "roles-title", "section": "roles", "kind": "section_label"}
-        self.assertEqual(self.send("post", "/api/v2/pages/copy/", section_label).status_code, 201)
+        created = self.send("post", "/api/v2/pages/copy/", section_label)
+        self.assertEqual(created.status_code, 201)
         self.assert_invalid(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.voice.public_id), "key": "intro", "section": "roles"}), "section")
-        self.assert_invalid(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.voice.public_id), "key": "roles-title", "kind": "body"}), "kind")
+        self.assert_invalid(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.voice.public_id), "key": "roles-title", "kind": "body", "revision": created.json()["revision"]}), "kind")
         self.assert_invalid(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.voice.public_id)}), "key")
         self.assert_invalid(self.send("delete", "/api/v2/pages/copy/"), "page_id")
-        self.assertEqual(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.bio.public_id), "key": "intro"}).status_code, 404)
+        self.assertEqual(self.send("patch", "/api/v2/pages/copy/", {"page_id": str(self.bio.public_id), "key": "intro", "revision": created.json()["revision"]}).status_code, 404)
         self.assertEqual(self.send("post", "/api/v2/pages/copy/", {**base, "page_id": '00000000-0000-4000-8000-0000000f423f'}).status_code, 404)
         self.assert_invalid(self.send("post", "/api/v2/pages/copy/", []), "non_field_errors")
 
@@ -108,10 +129,13 @@ class ContentMutationTests(TestCase):
                 second = self.send("post", url, {"page_id": str(self.voice.public_id), **fields})
                 self.assertEqual(second.json()["sort_order"], 1)
                 detail = f"{url}{first.json()['id']}/"
-                updated = self.send("patch", detail, {"label": "Updated"})
+                self.assert_invalid(self.send("patch", detail, {"label": "Updated"}), "revision")
+                revision = first.json()["revision"]
+                updated = self.send("patch", detail, {"label": "Updated", "revision": revision})
                 self.assertEqual(updated.status_code, 200)
                 self.assertEqual(updated.json()["page_id"], str(self.voice.public_id))
-                self.assertEqual(self.send("patch", detail, {}).json()["label"], "Updated")
+                self.assertEqual(self.send("patch", detail, {**fields, "revision": revision}).status_code, 409)
+                self.assertEqual(self.send("patch", detail, {"revision": updated.json()["revision"]}).json()["label"], "Updated")
                 self.assert_invalid(self.send("patch", detail, {"page_id": str(self.bio.public_id)}), "page_id")
                 self.assert_invalid(self.send("patch", detail, {"sort_order": 5}), "sort_order")
                 self.headers.pop("HTTP_IF_MATCH", None)

@@ -29,15 +29,18 @@ class CollectionConflict(APIException):
     default_code = "collection_conflict"
 
 
+def require_update_revision(serializer, row, revision):
+    if revision is None:
+        raise serializers.ValidationError({"revision": "Supply the revision you edited."})
+    if revision != serializer(row).data["revision"]:
+        raise CollectionConflict()
+
+
 class CollectionUpdateSerializer(StrictInputSerializer):
     revision = serializers.CharField(max_length=64)
 
     def validate(self, data):
         # The view reloads the row under the page lock. A partial update
         # skips DRF's required-field validation, even for the revision.
-        revision = data.pop("revision", None)
-        if revision is None:
-            raise serializers.ValidationError({"revision": "Supply the revision you edited."})
-        if revision != self.snapshot_serializer(self.instance).data["revision"]:
-            raise CollectionConflict()
+        require_update_revision(self.snapshot_serializer, self.instance, data.pop("revision", None))
         return super().validate(data)
