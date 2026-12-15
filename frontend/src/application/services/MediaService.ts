@@ -14,15 +14,25 @@ export class MediaService extends Store<MediaState> implements MediaController {
     private repository: Pick<ContentRepository, 'upload'>,
     private alerts: UIAlerts,
     private session: Pick<Session, 'getSnapshot' | 'expire' | 'revision'>,
+    private maxUploadBytes = 10 * 1024 * 1024,
   ) {
     super({ uploading: false });
   }
   upload: MediaController['upload'] = async (input) => {
     if (this.getSnapshot().uploading)
       return rejectContent('An image upload is already in progress.');
-    if (!isSupportedImageMime(input.file.type) || input.file.size === 0) {
+    const oversized = input.file.size > this.maxUploadBytes;
+    if (
+      oversized ||
+      !isSupportedImageMime(input.file.type) ||
+      input.file.size === 0
+    ) {
       const result = rejectContent(
-        'Choose a nonempty JPEG, PNG, or WebP image.',
+        oversized
+          ? 'Choose an image no larger than ' +
+              this.maxUploadBytes.toLocaleString() +
+              ' bytes.'
+          : 'Choose a nonempty JPEG, PNG, or WebP image.',
       );
       reportContentFailure(
         result.error,

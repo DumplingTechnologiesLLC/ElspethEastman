@@ -37,5 +37,6 @@ export interface FeaturedItem extends PageScope {
   readonly itemId: string | null;
 }
 export interface FeaturedItemInput extends FeaturedItem {
+  readonly targetRevision: string | null;
   readonly expectedItemId: string | null;
 }

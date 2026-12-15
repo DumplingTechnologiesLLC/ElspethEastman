@@ -98,6 +98,7 @@ export function writeFeature(input: FeaturedItemInput): FeaturedItemInputDTO {
   return {
     page_id: input.pageId,
     item_id: input.itemId,
+    target_revision: input.targetRevision,
     expected_item_id: input.expectedItemId,
   };
 }

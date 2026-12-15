@@ -395,13 +395,19 @@ export class PageService
     const input = {
       pageId: this.pageId,
       itemId,
+      targetRevision: current
+        ? (entryPolicy.rows(current)?.find((entry) => entry.id === itemId)
+            ?.revision ?? null)
+        : null,
       expectedItemId:
         current && isFeaturedPage(current) ? current.feature.itemId : null,
     };
     return this.mutate(
       () => this.repository.feature(input),
       withFeaturedItem,
-      (content) => withFeaturedItem(content, input) !== content,
+      (content) =>
+        (itemId === null || input.targetRevision !== null) &&
+        withFeaturedItem(content, input) !== content,
     );
   };
   reorder: PageController['reorder'] = (input) => {
