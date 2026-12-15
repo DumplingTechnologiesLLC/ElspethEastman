@@ -773,3 +773,93 @@ it.each(['123456', '123000'] as const)((fraction) =>
     expect(saved?.published_at).toBe(timestamp);
   }),
 );
+const moveUp = (tab: Page, title: string, status: number) =>
+  actionResponse(
+    tab,
+    'PATCH',
+    '/api/v2/collections/reorder/',
+    () =>
+      tab
+        .getByRole('button', { name: 'Move ' + title + ' up', exact: true })
+        .last()
+        .click(),
+    status,
+  );
+
+const promote = (tab: Page, name: string) =>
+  actionResponse(tab, 'PATCH', '/api/v2/content/features/', () =>
+    tab
+      .getByRole('group', { name: name + ' editor controls', exact: true })
+      .last()
+      .getByRole('button', { name: 'Feature', exact: true })
+      .click(),
+  );
+
+it('preserves an earlier move when a second tab submits a stale list', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/music');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  const initial = await aggregate(page, 'music');
+  if (!('releases' in initial)) throw new Error('Expected music releases');
+  const [a, b, c, d, ...rest] = initial.releases;
+  await moveUp(other, b!.title, 200);
+  await moveUp(page, d!.title, 409);
+  await expect(
+    page.getByText(/This list changed\. Refresh the page/).first(),
+  ).toBeVisible();
+  const saved = await aggregate(page, 'music');
+  expect('releases' in saved && saved.releases.map((row) => row.id)).toEqual(
+    [b, a, c, d, ...rest].map((row) => row!.id),
+  );
+  await other.close();
+});
+
+it.each(['Edit', 'Delete'] as const)((command) =>
+  it(`shows the replacement hero after choosing ${command} on a former feature in another tab`, async ({
+    page,
+    context,
+  }) => {
+    await login(page, false, '/cms/voiceover');
+    const initial = await aggregate(page, 'voiceover');
+    if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+    const previous = initial.roles.find((row) => row.title === 'Tristana')!;
+    if (!previous.is_featured) await promote(page, previous.title);
+    await expect(
+      page.getByRole('button', { name: 'Open Tristana', exact: true }),
+    ).toHaveCount(2);
+    const other = await context.newPage();
+    await login(other, false, '/cms/voiceover');
+    await page
+      .getByRole('button', { name: command + ' Tristana', exact: true })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await promote(other, 'Cadence');
+    const path = '/api/v2/content/entries/' + previous.id + '/';
+    if (command === 'Edit') {
+      await fill(dialog, { Summary: 'Updated character summary.' });
+      await publish(page, dialog, 'PATCH', path);
+    } else {
+      await actionResponse(
+        page,
+        'DELETE',
+        path,
+        () =>
+          dialog.getByRole('button', { name: 'Delete permanently' }).click(),
+        204,
+      );
+      await expect(dialog).toHaveCount(0);
+    }
+    await expect(
+      page.getByRole('button', { name: 'Open Cadence', exact: true }),
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole('button', { name: 'Remove feature', exact: true }).first(),
+    ).toBeVisible();
+    await other.close();
+  }),
+);

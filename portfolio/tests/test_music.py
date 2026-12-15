@@ -108,7 +108,7 @@ class MusicContentTests(TestCase):
 
     def test_release_reorder_never_changes_the_practice_feature_and_cannot_promote_releases(self):
         first, second = self.create_release(), self.create_release(title="Second")
-        body = {"page_id": str(self.music.public_id), "collection": "releases", "section": None, "ordered_ids": [second["id"], first["id"]]}
+        body = {"page_id": str(self.music.public_id), "collection": "releases", "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", body).status_code, 200)
         self.assertEqual([str(value) for value in self.music.releases.values_list("public_id", flat=True)], [second["id"], first["id"]])
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**body, "page_id": str(self.voice.public_id), "ordered_ids": []}).status_code, 400)

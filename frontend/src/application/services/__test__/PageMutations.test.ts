@@ -451,7 +451,41 @@ it('rejects canonical replies that change ownership, identity, or a keyed addres
   expect(service.getSnapshot().content).toBe(home);
 });
 
-it('deleting an entry clears its hero and closes only a matching selected location', async () => {
+it('refreshes the selection after a demoted entry is saved and keeps a failed refresh retryable', async () => {
+  const dto = aVoiceoverDTO();
+  const original = dto.roles[0]!;
+  const featured = toPageContent({
+    ...dto,
+    roles: [{ ...original, is_featured: true }],
+    feature: { ...dto.feature, item_id: original.id },
+  });
+  const { service, repository } = fixture(featured);
+  await service.load();
+  const edited = toContentEntry({
+    ...original,
+    title: 'Updated title',
+    is_featured: false,
+  });
+  repository.entries.update.mockResolvedValueOnce({ ok: true, value: edited });
+  repository.page.mockRejectedValueOnce(new Error('Offline'));
+  expect(
+    await service.entries.update(original.id, { title: edited.title }),
+  ).toEqual({ ok: true, value: edited });
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    content: null,
+    mutating: false,
+  });
+  repository.page.mockResolvedValueOnce({ ok: true, value: voice });
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    content: voice,
+  });
+  expect(repository.entries.update).toHaveBeenCalledOnce();
+});
+
+it('deleting the cached hero reads the new selection and closes only a matching selected location', async () => {
   for (const [routePageId, selectedId, close] of [
     [
       '00000000-0000-4000-8000-000000000002',
@@ -491,12 +525,22 @@ it('deleting an entry clears its hero and closes only a matching selected locati
         anchor: '',
       },
     });
+    const replacementId = '00000000-0000-4000-8000-00000000002a';
+    repository.page.mockResolvedValueOnce({
+      ok: true,
+      value: toPageContent(
+        aVoiceoverDTO({
+          feature: { page_id: data.page.id, item_id: replacementId },
+          roles: [anEntryDTO({ id: replacementId, is_featured: true })],
+        }),
+      ),
+    });
     repository.entries.remove.mockResolvedValue({ ok: true, value: undefined });
     // oxlint-disable-next-line no-await-in-loop -- Complete this context before checking the next.
     await service.entries.remove('00000000-0000-4000-8000-000000000028');
     expect(service.getSnapshot().content).toMatchObject({
-      roles: [],
-      feature: { pageId: '00000000-0000-4000-8000-000000000002', itemId: null },
+      roles: [{ id: replacementId, isFeatured: true }],
+      feature: { pageId: data.page.id, itemId: replacementId },
     });
     expect(site.select).toHaveBeenCalledTimes(close ? 1 : 0);
   }

@@ -53,7 +53,7 @@ class PromotionTests(TestCase):
 
     def test_reordering_requires_the_featured_member_and_keeps_its_selection(self):
         self.promote(str(self.first.public_id))
-        payload = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "ordered_ids": [str(self.second.public_id)]}
+        payload = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "expected_ids": [str(self.first.public_id), str(self.second.public_id)], "ordered_ids": [str(self.second.public_id)]}
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", payload).status_code, 400)
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**payload, "ordered_ids": [str(self.second.public_id), str(self.first.public_id)]}).status_code, 200)
         self.first.refresh_from_db()
