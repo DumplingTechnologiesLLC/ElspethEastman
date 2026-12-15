@@ -28,7 +28,10 @@ class PromotionTests(TestCase):
         return getattr(self.client, method)(url, data=data, content_type="application/json", **self.headers)
 
     def promote(self, item_id, page=None, *, expected=None):
+        target = next((entry for entry in (self.first, self.second, self.imageless)
+                       if str(entry.public_id) == item_id), None)
         return self.send("patch", "/api/v2/content/features/", {
+            "target_revision": ContentEntrySerializer(target).data["revision"] if target else None,
             "page_id": str((page or self.voice).public_id), "item_id": item_id, "expected_item_id": expected,
         })
 
@@ -58,9 +61,21 @@ class PromotionTests(TestCase):
         self.assertEqual(self.promote(first, expected=second).status_code, 409)
         self.assertFalse(self.voice.entries.filter(is_featured=True).exists())
 
+    def test_promoting_an_edited_target_requires_reviewing_its_new_revision(self):
+        first = str(self.first.public_id)
+        self.assertEqual(self.promote(first).status_code, 200)
+        ContentEntry.objects.filter(pk=self.second.pk).update(title="New title")
+        conflict = self.promote(str(self.second.public_id), expected=first)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(self.voice.entries.get(is_featured=True), self.first)
+        self.second.refresh_from_db()
+        self.assertEqual(self.promote(str(self.second.public_id), expected=first).status_code, 200)
+
     def test_missing_or_invalid_precondition_cannot_overwrite_a_feature(self):
         endpoint = "/api/v2/content/features/"
         data = {"page_id": str(self.voice.public_id), "item_id": str(self.first.public_id)}
+        self.assertEqual(self.send("patch", endpoint, data).status_code, 400)
+        data["target_revision"] = ContentEntrySerializer(self.first).data["revision"]
         self.assertEqual(self.send("patch", endpoint, data).status_code, 200)
         self.assertEqual(self.send("patch", endpoint, {**data, "item_id": None}).status_code, 409)
         self.assertEqual(self.send("patch", endpoint, {**data, "item_id": str(self.second.public_id)}).status_code, 409)
