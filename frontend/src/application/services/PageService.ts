@@ -69,6 +69,7 @@ import {
   withoutRecord,
 } from './pageContent/shared';
 import {
+  isFeaturedPage,
   withEntry,
   withoutEntry,
   withFeaturedItem,
@@ -218,8 +219,8 @@ export class PageService
   };
 
   private async mutate<T>(
-    request: () => Promise<ContentResult<T>>,
-    reconcile: (content: PageContent, value: T) => PageContent,
+    request: (content: PageContent) => Promise<ContentResult<T>>,
+    reconcile: (content: PageContent, value: T) => PageContent | null,
     allow: (content: PageContent) => boolean = () => true,
     after?: (value: T) => void,
   ): Promise<ContentResult<T>> {
@@ -237,7 +238,7 @@ export class PageService
     const revision = this.session.revision();
     let result: ContentResult<T>;
     try {
-      result = await request();
+      result = await request(content);
       if (result.ok) {
         const next = reconcile(content, result.value);
         if (next === content)
@@ -246,7 +247,10 @@ export class PageService
           );
         else {
           this.content = next;
-          this.patch({ content: next, error: null });
+          // A successful write can invalidate the cached selection. Keep the
+          // save successful even if the follow-up read needs a retry.
+          if (next === null) await this.load();
+          else this.patch({ content: next, error: null });
           after?.(result.value);
         }
       }
@@ -270,15 +274,17 @@ export class PageService
     source: OwnedCollectionRepository<T, Input>,
     policy: CollectionPolicy<T>,
     own: (input: Omit<Input, 'pageId'>) => Input,
-    upsert: (content: PageContent, value: T) => PageContent = (
+    upsert: (content: PageContent, value: T) => PageContent | null = (
       content,
       value,
     ) =>
       value.pageId === this.pageId
         ? policy.replace(content, upsertRecord(policy.rows(content)!, value))
         : content,
-    remove: (content: PageContent, id: string) => PageContent = (content, id) =>
-      policy.replace(content, withoutRecord(policy.rows(content)!, id)),
+    remove: (content: PageContent, id: string) => PageContent | null = (
+      content,
+      id,
+    ) => policy.replace(content, withoutRecord(policy.rows(content)!, id)),
     afterRemove?: (id: string) => void,
   ): PageCollectionController<T, Input> {
     const allowed = (content: PageContent) =>
@@ -355,7 +361,13 @@ export class PageService
       (content) => content.kind === PageKind.Music,
     );
   feature: PageController['feature'] = (itemId) => {
-    const input = { pageId: this.pageId, itemId };
+    const current = this.content;
+    const input = {
+      pageId: this.pageId,
+      itemId,
+      expectedItemId:
+        current && isFeaturedPage(current) ? current.feature.itemId : null,
+    };
     return this.mutate(
       () => this.repository.feature(input),
       withFeaturedItem,
@@ -365,7 +377,12 @@ export class PageService
   reorder: PageController['reorder'] = (input) => {
     const scoped = { ...input, pageId: this.pageId };
     return this.mutate(
-      () => this.repository.reorder(scoped),
+      (content) =>
+        this.repository.reorder({
+          ...scoped,
+          // The membership check below validates the collection and its section.
+          expectedIds: collectionIds(content, scoped)!,
+        }),
       (content, value) =>
         value.collection === input.collection && value.section === input.section
           ? withCollectionOrder(content, value)
