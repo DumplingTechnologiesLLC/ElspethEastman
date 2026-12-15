@@ -60,6 +60,7 @@ export function createServiceContainer({
           (target) => planForPage(pageFor(pageId), target, identifiers),
           media,
           notifications,
+          identifiers,
         );
         editors.set(pageId, editor);
       }

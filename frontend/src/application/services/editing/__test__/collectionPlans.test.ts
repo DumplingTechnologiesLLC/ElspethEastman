@@ -160,7 +160,7 @@ it.each(cases)(
       expectedRevision: revision,
     });
     await edit.remove!();
-    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id);
+    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id, revision);
     const create = plan({ type, id: null })!;
     expect(create.draft.canDelete).toBe(false);
     expect(create.remove).toBeUndefined();
@@ -188,6 +188,11 @@ it('keeps the revision of an open entry draft when the page receives newer data'
     ),
   });
   await opened.save(opened.draft);
+  await opened.remove!();
+  expect(page.entries.remove).toHaveBeenCalledWith(
+    target.id,
+    'original-entry-revision',
+  );
   expect(page.entries.update).toHaveBeenLastCalledWith(
     target.id,
     expect.objectContaining({ expectedRevision: 'original-entry-revision' }),

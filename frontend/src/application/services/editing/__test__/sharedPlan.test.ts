@@ -142,7 +142,10 @@ it('creates text with a unique hidden key and updates/deletes by immutable key a
     value: 'Updated',
   });
   await edit.remove!();
-  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith('intro-one');
+  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith(
+    'intro-one',
+    'original-copy-revision',
+  );
   expect(value(edit.draft, Key.Value)).toBe('<b>Plain text</b>');
   expect(create.draft.fields).not.toContainEqual(
     expect.objectContaining({ key: 'key' }),
@@ -175,7 +178,10 @@ it.each([PageCollection.Eyebrows, PageCollection.Trivia] as const)(
       id,
       expect.objectContaining({ label: voice[type][0]!.label }),
     );
-    expect(page[type].remove).toHaveBeenCalledWith(id);
+    expect(page[type].remove).toHaveBeenCalledWith(
+      id,
+      voice[type][0]!.revision,
+    );
     expect(
       plan({ type, id: '00000000-0000-4000-8000-0000000003e7' }),
     ).toBeNull();

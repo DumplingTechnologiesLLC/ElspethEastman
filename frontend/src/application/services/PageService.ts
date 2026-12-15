@@ -305,9 +305,9 @@ export class PageService
             value.id === id ? upsert(content, value) : content,
           (content) => member(content, id),
         ),
-      remove: (id) =>
+      remove: (id, expectedRevision) =>
         this.mutate(
-          () => source.remove(id),
+          () => source.remove(id, expectedRevision),
           (content) => remove(content, id),
           (content) => member(content, id),
           () => afterRemove?.(id),
@@ -336,9 +336,13 @@ export class PageService
           value.key === input.key ? withCopy(content, value) : content,
         (content) => content.copy.some((row) => row.key === input.key),
       ),
-    remove: (key) =>
+    remove: (key, expectedRevision) =>
       this.mutate(
-        () => this.repository.copy.remove({ pageId: this.pageId, key }),
+        () =>
+          this.repository.copy.remove(
+            { pageId: this.pageId, key },
+            expectedRevision,
+          ),
         (content) => withoutCopy(content, key),
         (content) => content.copy.some((row) => row.key === key),
       ),

@@ -4,7 +4,7 @@ import type { PageCollectionController } from '../../../domain/ports/PageControl
 import type { EditorPlan } from './EditorPlan';
 
 export function collectionPlan<
-  T extends OrderedPageRecord & { readonly revision?: string },
+  T extends OrderedPageRecord,
   Input extends PageScope,
 >(
   controller: PageCollectionController<T, Input>,
@@ -19,13 +19,15 @@ export function collectionPlan<
   const revision = record?.revision;
   return {
     draft: describe(record),
-    save: (draft) =>
+    save: (draft, intent) =>
       record === null
-        ? controller.create(input(draft))
+        ? controller.create({ ...input(draft), ...intent })
         : controller.update(record.id, {
             ...input(draft),
             ...(revision !== undefined && { expectedRevision: revision }),
           }),
-    ...(record === null ? {} : { remove: () => controller.remove(record.id) }),
+    ...(record === null
+      ? {}
+      : { remove: () => controller.remove(record.id, revision) }),
   };
 }
