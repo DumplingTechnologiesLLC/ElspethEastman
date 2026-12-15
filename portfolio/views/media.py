@@ -1,5 +1,5 @@
 from django.conf import settings
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
@@ -22,6 +22,10 @@ class MediaAssetAPIView(ContentCreateAPIView):
     def post(self, request):
         if not settings.MEDIA_UPLOADS_ENABLED:
             raise MediaUnavailable()
+        # Bound work before the creation receipt hashes any uploaded bytes.
+        size = sum(file.size for _, files in request.FILES.lists() for file in files)
+        if size > settings.MEDIA_UPLOAD_MAX_BYTES:
+            raise ValidationError({"file": "This image exceeds the upload size limit."})
         return super().post(request)
 
     def create(self, request):
