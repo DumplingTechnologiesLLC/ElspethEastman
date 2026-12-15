@@ -7,6 +7,32 @@ it('extracts and decodes an exact cookie key', () => {
   );
   expect(cookie('prefixcsrftoken=bad', 'csrftoken')).toBeNull();
 });
+it('bounds public content reads and creates a fresh abort signal for a manual retry', async () => {
+  const aborted = new AbortController();
+  aborted.abort();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValueOnce(aborted.signal);
+  try {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, init) => {
+        init?.signal?.throwIfAborted();
+        return Response.json({ pages: [] });
+      });
+    const http = new BrowserHttp(fetcher, () => '', fixturePorts().tokens);
+    const read = () =>
+      http.request('/api/v2/site/', 'GET', undefined, false, 'content');
+    expect(await read()).toEqual({ status: null, data: null });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(await read()).toEqual({ status: 200, data: { pages: [] } });
+    expect(timeout).toHaveBeenCalledTimes(2);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
 it('uses public GET requests and normalizes failed responses', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
