@@ -124,6 +124,7 @@ it('moves a member before another member or to the end using the full current co
   ).toBe(false);
 });
 const practice = {
+  expectedRevision: 'original-practice-revision',
   eyebrow: 'Practice',
   title: 'Cello',
   description: 'Notes',

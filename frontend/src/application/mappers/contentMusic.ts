@@ -8,6 +8,7 @@ import { toOrderedPageRecord } from './contentPage';
 
 export function toMusicFeature(dto: MusicFeatureDTO): MusicFeature {
   return {
+    revision: dto.revision,
     pageId: dto.page_id,
     eyebrow: dto.eyebrow,
     title: dto.title,
@@ -19,6 +20,7 @@ export function toMusicFeature(dto: MusicFeatureDTO): MusicFeature {
 }
 export function toMusicRelease(dto: MusicReleaseDTO): MusicRelease {
   return {
+    revision: dto.revision,
     ...toOrderedPageRecord(dto),
     year: dto.year,
     format: dto.format,

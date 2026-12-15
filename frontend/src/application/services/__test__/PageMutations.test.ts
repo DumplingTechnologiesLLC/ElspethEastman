@@ -545,3 +545,85 @@ it('deleting the cached hero reads the new selection and closes only a matching 
     expect(site.select).toHaveBeenCalledTimes(close ? 1 : 0);
   }
 });
+
+it('refreshes an uncertain save without replaying it or replacing the draft with a success', async () => {
+  const { service, repository, site } = fixture(voice);
+  await service.load();
+  const dto = aVoiceoverDTO();
+  dto.page.title = 'Committed';
+  const committed = toPageContent(dto);
+  repository.metadata.mockResolvedValueOnce({
+    ok: false,
+    error: { status: null, detail: 'Timeout', fields: {} },
+  });
+  repository.page.mockResolvedValueOnce({ ok: true, value: committed });
+  expect(await service.metadata({ title: 'Committed' })).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('refreshed') },
+  });
+  expect(service.getSnapshot()).toMatchObject({
+    content: committed,
+    mutating: false,
+    status: 'ready',
+  });
+  expect(site.updatePage).toHaveBeenCalledWith(committed.page);
+  expect(repository.metadata).toHaveBeenCalledOnce();
+});
+
+it('requires a successful refresh after a failed read before permitting another write', async () => {
+  const { service, repository } = fixture(voice);
+  await service.load();
+  repository.metadata.mockResolvedValueOnce({
+    ok: false,
+    error: { status: 502, detail: 'Unavailable', fields: {} },
+  });
+  repository.page.mockRejectedValueOnce(new Error('Still offline'));
+  const save = () => service.metadata({ title: 'Retry' });
+  expect(await save()).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('connection') },
+  });
+  expect(service.getSnapshot()).toMatchObject({
+    content: voice,
+    mutating: false,
+    status: 'ready',
+  });
+  expect(await save()).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('refreshed') },
+  });
+  expect(repository.metadata).toHaveBeenCalledOnce();
+  repository.metadata.mockResolvedValueOnce({
+    ok: true,
+    value: { ...voice.page, title: 'Retry' },
+  });
+  expect((await save()).ok).toBe(true);
+  expect(repository.metadata).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [200, 2],
+  [404, 1],
+] as const)(
+  'checks the page after an unreadable success but not a rejected write (%i)',
+  async (status, reads) => {
+    const { service, repository } = fixture(voice);
+    await service.load();
+    repository.metadata.mockResolvedValueOnce({
+      ok: false,
+      error: { status, detail: 'Unexpected', fields: {} },
+    });
+    await service.metadata({ title: 'Check' });
+    expect(repository.page).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it('releases the mutation lock when the repository throws synchronously', async () => {
+  const { service, repository } = fixture(voice);
+  await service.load();
+  repository.metadata.mockImplementationOnce(() => {
+    throw new Error('Invalid input');
+  });
+  expect((await service.metadata({ title: 'Check' })).ok).toBe(false);
+  expect(service.getSnapshot().mutating).toBe(false);
+});

@@ -39,7 +39,10 @@ function fixture(
     save,
     remove,
   }));
-  const service = new ContentEditorService(planFor, { upload }, notifications);
+  let sequence = 0;
+  const service = new ContentEditorService(planFor, { upload }, notifications, {
+    next: () => String(++sequence),
+  });
   return { service, save, remove, upload, planFor, notifications };
 }
 const rich = {
@@ -207,6 +210,7 @@ it('uploads an unattached asset while retaining concurrent field edits and conta
     'New description',
   );
   expect(upload).toHaveBeenCalledExactlyOnceWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: '',
     sourceUrl: '',
@@ -296,8 +300,35 @@ it('keeps committed attribution immutable until the image is removed for replace
   service.change(Key.SourceUrl, 'https://example.invalid/replacement');
   await service.upload(file);
   expect(upload).toHaveBeenLastCalledWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: 'Replacement credit',
     sourceUrl: 'https://example.invalid/replacement',
   });
+});
+
+it('keeps separate creation and upload keys through ambiguous failures and rotates them for new work', async () => {
+  const { service, save, upload } = fixture({
+    ...rich,
+    image: { asset: null, required: false },
+  });
+  service.open({ type: 'settings' });
+  upload.mockRejectedValueOnce(new Error('Connection lost'));
+  await service.upload(file);
+  await service.upload(file);
+  const uploaded = upload.mock.calls.map(([input]) => input.idempotencyKey);
+  expect(uploaded).toEqual(['1', '1']);
+  await service.upload(file);
+  expect(upload.mock.lastCall![0].idempotencyKey).toBe('2');
+  service.change(Key.AltText, 'Artwork');
+  save.mockResolvedValueOnce(rejectContent('Response lost'));
+  await service.save();
+  await service.save();
+  expect(save.mock.calls.map(([, intent]) => intent?.idempotencyKey)).toEqual([
+    '3',
+    '3',
+  ]);
+  service.open({ type: 'settings' });
+  await service.save();
+  expect(save.mock.lastCall![1]?.idempotencyKey).toBe('4');
 });

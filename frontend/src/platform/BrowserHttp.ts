@@ -1,4 +1,4 @@
-import type { Http } from '../domain/ports/Http';
+import type { Http, WriteCondition } from '../domain/ports/Http';
 import type { Method } from '../domain/models/Method';
 import type { Reply } from '../domain/models/Reply';
 import type { TokenStorage } from '../domain/ports/TokenStorage';
@@ -22,6 +22,7 @@ export class BrowserHttp implements Http {
     try {
       this.csrfBootstrap ??= this.fetcher('/api/v2/session/', {
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(15_000),
       });
       await this.csrfBootstrap;
       return cookie(this.cookies(), 'csrftoken');
@@ -35,6 +36,7 @@ export class BrowserHttp implements Http {
     body?: unknown,
     authenticated = false,
     responseType: 'json' | 'status' | 'content' = 'json',
+    condition?: WriteCondition,
   ): Promise<Reply<T | null>> {
     try {
       const token = authenticated ? this.tokens.read() : null;
@@ -43,7 +45,14 @@ export class BrowserHttp implements Http {
           ? cookie(this.cookies(), 'csrftoken')
           : await this.csrfToken();
       const multipart = body instanceof FormData;
+      const conditions: Record<string, string> = {};
+      if (condition !== undefined) {
+        if ('idempotencyKey' in condition)
+          conditions['Idempotency-Key'] = condition.idempotencyKey;
+        else conditions['If-Match'] = `"${condition.expectedRevision}"`;
+      }
       const headers: Record<string, string> = {
+        ...conditions,
         ...(!multipart ? { 'Content-Type': 'application/json' } : {}),
         'X-CSRFToken': csrf ?? 'null',
       };
@@ -57,6 +66,9 @@ export class BrowserHttp implements Http {
           : {
               method,
               cache: 'no-cache',
+              ...(responseType === 'content'
+                ? { signal: AbortSignal.timeout(multipart ? 60_000 : 15_000) }
+                : {}),
               headers,
               ...(authenticated ? { credentials: 'same-origin' as const } : {}),
               ...(body !== undefined

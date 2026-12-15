@@ -6,6 +6,7 @@ import type { UIAlerts } from '../../domain/ports/UIAlerts';
 import { rejectContent } from '../../domain/models/ContentResult';
 import type { ContentResult } from '../../domain/models/ContentResult';
 import type { MediaAsset } from '../../domain/models/MediaAsset';
+import type { IdentifierSource } from '../../domain/ports/IdentifierSource';
 import type { EditorPlan } from './editing/EditorPlan';
 import { validateDraft, value } from './editing/draft';
 import { Store } from './Store';
@@ -25,12 +26,17 @@ export class ContentEditorService
 {
   private plan: EditorPlan | null = null;
   private version = 0;
+  // A lost response leaves the draft open. Retry the same operation until it
+  // succeeds or the editor opens a new draft.
+  private createKey: string | undefined;
+  private uploadKey: string | undefined;
   constructor(
     private planFor: (
       target: Parameters<ContentEditorController['open']>[0],
     ) => EditorPlan | null,
     private media: Pick<MediaController, 'upload'>,
     private alerts: UIAlerts,
+    private identifiers: IdentifierSource,
   ) {
     super(closed);
   }
@@ -47,6 +53,8 @@ export class ContentEditorService
     }
     this.version++;
     this.plan = plan;
+    this.createKey = undefined;
+    this.uploadKey = undefined;
     this.patch({ ...closed, draft: plan.draft });
   };
   cancel = () => {
@@ -154,7 +162,9 @@ export class ContentEditorService
     this.patch({ uploading: true, error: null });
     let result: ContentResult<MediaAsset>;
     try {
+      this.uploadKey ??= this.identifiers.next();
       result = await this.media.upload({
+        idempotencyKey: this.uploadKey,
         file,
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
@@ -163,6 +173,7 @@ export class ContentEditorService
       result = rejectContent('Could not upload this image. Please try again.');
     }
     if (version !== this.version) return;
+    if (result.ok) this.uploadKey = undefined;
     const current = this.getSnapshot().draft!;
     this.patch(
       result.ok
@@ -192,7 +203,10 @@ export class ContentEditorService
       this.patch({ error });
       return;
     }
-    await this.commit(() => this.plan!.save(draft));
+    await this.commit(() => {
+      this.createKey ??= this.identifiers.next();
+      return this.plan!.save(draft, { idempotencyKey: this.createKey });
+    });
   };
   confirmDelete = (confirm: boolean) => {
     const { draft, saving, uploading } = this.getSnapshot();
