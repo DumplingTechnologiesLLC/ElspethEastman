@@ -29,15 +29,17 @@ it('owns a page subscription and exposes scoped ports to page-specific projectio
 
 it('restarts the same page only when its editing mode changes', () => {
   const { services, page } = mockServices();
+  const leave = vi.fn();
+  page.start.mockReturnValue(leave);
   const props = { services, pageId: page.pageId, editor: false };
   const hook = renderHook(useContentPage, { initialProps: props });
   hook.rerender({ ...props });
   expect(page.start).toHaveBeenCalledExactlyOnceWith(false);
   hook.rerender({ ...props, editor: true });
-  expect(page.stop).toHaveBeenCalledOnce();
+  expect(leave).toHaveBeenCalledOnce();
   expect(page.start).toHaveBeenLastCalledWith(true);
   hook.unmount();
-  expect(page.stop).toHaveBeenCalledTimes(2);
+  expect(leave).toHaveBeenCalledTimes(2);
 });
 
 it.each([false, true])(
