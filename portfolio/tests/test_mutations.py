@@ -146,23 +146,23 @@ class ContentMutationTests(TestCase):
         first = PageCopy.objects.create(page=self.voice, key="one", section="intro", kind="body", value="One", sort_order=8)
         second = PageCopy.objects.create(page=self.voice, key="two", section="intro", kind="body", value="Two", sort_order=9)
         heading = PageCopy.objects.create(page=self.voice, key="label", section="roles", kind="section_label", value="Roles", sort_order=6)
-        body = {"page_id": str(self.voice.public_id), "collection": "copy", "section": "intro", "ordered_ids": [str(second.public_id), str(first.public_id)]}
+        body = {"page_id": str(self.voice.public_id), "collection": "copy", "section": "intro", "expected_ids": [str(first.public_id), str(second.public_id)], "ordered_ids": [str(second.public_id), str(first.public_id)]}
         response = self.send("patch", "/api/v2/collections/reorder/", body)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), body)
+        self.assertEqual(response.json(), {key: value for key, value in body.items() if key != "expected_ids"})
         self.assertEqual(list(self.voice.copy.filter(section="intro").values_list("id", "sort_order")), [(second.pk, 0), (first.pk, 1)])
         heading.refresh_from_db()
         self.assertEqual(heading.sort_order, 6)
         eyebrow = Eyebrow.objects.create(page=self.voice, label="Voice actor", sort_order=10)
         for collection, ids in (("eyebrows", [str(eyebrow.public_id)]), ("trivia", [])):
-            payload = {**body, "collection": collection, "section": None, "ordered_ids": ids}
-            self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", payload).json(), payload)
+            payload = {"page_id": body["page_id"], "collection": collection, "section": None, "ordered_ids": ids}
+            self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**payload, "expected_ids": ids}).json(), payload)
 
     def test_reorder_rejects_duplicates_missing_foreign_ids_and_invalid_scopes_before_writing(self):
         first = Eyebrow.objects.create(page=self.voice, label="Actor", sort_order=4)
         second = Eyebrow.objects.create(page=self.voice, label="Musician", sort_order=5)
         foreign = Eyebrow.objects.create(page=self.bio, label="Other")
-        base = {"page_id": str(self.voice.public_id), "collection": "eyebrows", "section": None, "ordered_ids": [str(second.public_id), str(first.public_id)]}
+        base = {"page_id": str(self.voice.public_id), "collection": "eyebrows", "section": None, "expected_ids": [str(first.public_id), str(second.public_id)], "ordered_ids": [str(second.public_id), str(first.public_id)]}
         for data, field in (({**base, "ordered_ids": [str(first.public_id), str(first.public_id)]}, "ordered_ids"),
                             ({**base, "ordered_ids": [str(first.public_id)]}, "ordered_ids"),
                             ({**base, "ordered_ids": [str(first.public_id), str(foreign.public_id)]}, "ordered_ids"),
@@ -174,6 +174,22 @@ class ContentMutationTests(TestCase):
                 self.assert_invalid(self.send("patch", "/api/v2/collections/reorder/", data), field)
                 self.assertEqual(list(Eyebrow.objects.filter(page=self.voice).values_list("sort_order", flat=True)), [4, 5])
 
+    def test_reorder_requires_the_order_seen_by_the_editor_even_when_membership_is_unchanged(self):
+        url = "/api/v2/collections/reorder/"
+        a, b, c, d = [str(Eyebrow.objects.create(page=self.voice, label=label, sort_order=0).public_id)
+                      for label in ("A", "B", "C", "D")]
+        move = {"page_id": str(self.voice.public_id), "collection": "eyebrows", "section": None,
+                "ordered_ids": [b, a, c, d]}
+        self.assert_invalid(self.send("patch", url, move), "expected_ids")
+        original = {**move, "expected_ids": [a, b, c, d]}
+        self.assertEqual(self.send("patch", url, original).json(), move)
+        stale = self.send("patch", url, {**original, "ordered_ids": [a, b, d, c]})
+        self.assertEqual(stale.status_code, 409)
+        self.assertIn("Refresh", stale.json()["detail"])
+        self.assertEqual([str(row.public_id) for row in self.voice.eyebrows.all()], [b, a, c, d])
+        retry = {**move, "expected_ids": [b, a, c, d], "ordered_ids": [b, a, d, c]}
+        self.assertEqual(self.send("patch", url, retry).status_code, 200)
+
     def test_failed_reorder_rolls_back_even_after_a_database_write(self):
         first = Eyebrow.objects.create(page=self.voice, label="Actor", sort_order=4)
         second = Eyebrow.objects.create(page=self.voice, label="Musician", sort_order=5)
@@ -184,7 +200,7 @@ class ContentMutationTests(TestCase):
 
         with patch.object(Eyebrow.objects, "bulk_update", side_effect=fail_after_write):
             with self.assertRaisesMessage(RuntimeError, "Database interrupted"):
-                self.send("patch", "/api/v2/collections/reorder/", {"page_id": str(self.voice.public_id), "collection": "eyebrows", "section": None, "ordered_ids": [str(second.public_id), str(first.public_id)]})
+                self.send("patch", "/api/v2/collections/reorder/", {"page_id": str(self.voice.public_id), "collection": "eyebrows", "section": None, "expected_ids": [str(first.public_id), str(second.public_id)], "ordered_ids": [str(second.public_id), str(first.public_id)]})
         self.assertEqual(list(Eyebrow.objects.filter(page=self.voice).values_list("sort_order", flat=True)), [4, 5])
 
     def test_public_references_reject_numeric_malformed_and_non_v4_identifiers(self):
