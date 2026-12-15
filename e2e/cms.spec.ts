@@ -611,6 +611,72 @@ it.each(['server', 'network'] as const)((failure) =>
     ).toBeVisible();
   }),
 );
+it('protects an open portrait draft and refreshes the image on CMS re-entry', async ({
+  page,
+  context,
+}) => {
+  const endpoint = '/api/v2/pages/images/';
+  const openPortrait = async (tab: Page) => {
+    await tab
+      .getByRole('button', { name: 'Edit portrait', exact: true })
+      .click();
+    return tab.getByRole('dialog');
+  };
+  await login(page, false, '/cms/bio');
+  const original = await openPortrait(page);
+  const alt = 'Portrait in the recording studio';
+  await fill(original, { 'Image alt text': alt });
+  const other = await context.newPage();
+  const credit = 'Updated photographer credit';
+  try {
+    await login(other, false, '/cms/bio');
+    const replacement = await openPortrait(other);
+    await replacement
+      .getByLabel('Choose image')
+      .setInputFiles('portfolio/static/portfolio/v1/home.jpg');
+    await expect(
+      replacement.getByRole('img', { name: 'Current image preview' }),
+    ).toHaveAttribute('src', /\/media\/uploads\//);
+    await fill(replacement, { 'Image caption': credit });
+    await publish(other, replacement, 'PATCH', endpoint);
+  } finally {
+    await other.close();
+  }
+  const portrait = async () =>
+    (await aggregate(page, 'bio')).images.find(
+      (slot) => slot.key === 'portrait',
+    )!.image;
+  const latest = await portrait();
+  await actionResponse(
+    page,
+    'PATCH',
+    endpoint,
+    () => original.getByRole('button', { name: 'Publish changes' }).click(),
+    409,
+  );
+  await expect(original.getByRole('alert')).toContainText('This image changed');
+  await expect(original.getByLabel(/^Image alt text/)).toHaveValue(alt);
+  expect(await portrait()).toEqual(latest);
+  await page.keyboard.press('Escape');
+  await expect(original).toHaveCount(0);
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  await menu.getByRole('link', { name: 'Music', exact: true }).click();
+  await expect(page).toHaveURL('/cms/music');
+  await menu.getByRole('link', { name: 'Bio', exact: true }).click();
+  const current = await openPortrait(page);
+  await expect(current.getByLabel(/^Image caption/)).toHaveValue(credit);
+  await expect(
+    current.getByRole('img', { name: 'Current image preview' }),
+  ).toHaveAttribute('src', latest.asset.url);
+  await fill(current, { 'Image alt text': alt });
+  await publish(page, current, 'PATCH', endpoint);
+  expect(await portrait()).toMatchObject({
+    asset: { id: latest.asset.id },
+    caption: credit,
+    alt_text: alt,
+  });
+});
+
 it('rejects corrupt media without replacing the current image, then associates a verified upload', async ({
   page,
 }) => {
