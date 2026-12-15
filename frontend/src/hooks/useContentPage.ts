@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { ServiceContainer } from '../composition/ServiceContainer';
 import type { PageId } from '../domain/models/Page';
 import { usePageService } from './usePageService';
@@ -33,7 +33,8 @@ export function useContentPage(props: ContentPageWiring) {
     site.getSnapshot,
     site.getSnapshot,
   );
-  useEffect(() => page.start(), [page]);
+  // Clear a cached public snapshot before its edit controls can be used.
+  useLayoutEffect(() => page.start(props.editor), [page, props.editor]);
   // The browser may have tried to scroll before the page content mounted.
   const { route } = registry;
   const anchor =

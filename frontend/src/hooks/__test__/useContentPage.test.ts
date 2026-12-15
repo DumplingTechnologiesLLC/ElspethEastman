@@ -14,7 +14,7 @@ it('owns a page subscription and exposes scoped ports to page-specific projectio
       editor: true,
     },
   });
-  expect(page.start).toHaveBeenCalledOnce();
+  expect(page.start).toHaveBeenCalledExactlyOnceWith(true);
   expect(hook.result.current.page).toBe(page);
   expect(hook.result.current.editor).toBe(editor);
   expect(hook.result.current.site).toBe(site);
@@ -25,6 +25,19 @@ it('owns a page subscription and exposes scoped ports to page-specific projectio
   hook.unmount();
   expect(page.stop).toHaveBeenCalledOnce();
   expect(site.stop).toHaveBeenCalledOnce();
+});
+
+it('restarts the same page only when its editing mode changes', () => {
+  const { services, page } = mockServices();
+  const props = { services, pageId: page.pageId, editor: false };
+  const hook = renderHook(useContentPage, { initialProps: props });
+  hook.rerender({ ...props });
+  expect(page.start).toHaveBeenCalledExactlyOnceWith(false);
+  hook.rerender({ ...props, editor: true });
+  expect(page.stop).toHaveBeenCalledOnce();
+  expect(page.start).toHaveBeenLastCalledWith(true);
+  hook.unmount();
+  expect(page.stop).toHaveBeenCalledTimes(2);
 });
 
 it.each([false, true])(
