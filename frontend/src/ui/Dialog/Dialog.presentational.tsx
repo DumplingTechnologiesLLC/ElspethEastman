@@ -91,6 +91,11 @@ export function Dialog({
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
           'button:enabled, a[href], input:enabled:not([type="hidden"]), select:enabled, textarea:enabled, [tabindex]:not([tabindex="-1"])',
         );
+        event.preventDefault();
+        if (nodes.length === 0) {
+          event.currentTarget.focus();
+          return;
+        }
         const controls = Array.from(nodes);
         const index = controls.findIndex(
           (node) => node === document.activeElement,
@@ -102,7 +107,6 @@ export function Dialog({
               : 0
             : (index + (event.shiftKey ? -1 : 1) + controls.length) %
               controls.length;
-        event.preventDefault();
         controls[next]!.focus();
       }}
       onCancel={(event) => {

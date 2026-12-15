@@ -1124,3 +1124,136 @@ it('blocks over-limit files in the editor before upload', async ({ page }) => {
   );
   expect(requests).toBe(0);
 });
+
+async function tristanaRecord(page: Page) {
+  const data = await aggregate(page, 'voiceover');
+  if (!('roles' in data)) throw new Error('Expected voiceover roles');
+  return data.roles.find((role) => role.title === 'Tristana')!;
+}
+
+it.each(['PATCH', 'DELETE'] as const)((method) =>
+  it(`keeps the editor open while a ${method} is pending`, async ({ page }) => {
+    const dialog = await editTristana(page);
+    const entry = await tristanaRecord(page);
+    const path = '/api/v2/content/entries/' + entry.id + '/';
+    const deleting = method === 'DELETE';
+    if (deleting)
+      await dialog.getByRole('button', { name: 'Delete item' }).click();
+    else await fill(dialog, { Summary: 'Published after confirmation' });
+    let finish!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await page.route('**' + path, async (route) => {
+      if (route.request().method() === method) await hold;
+      await route.continue();
+    });
+    const completed = page.waitForResponse(
+      (response) =>
+        response.request().method() === method && response.url().endsWith(path),
+    );
+    try {
+      await dialog
+        .getByRole('button', {
+          name: deleting ? 'Delete permanently' : 'Publish changes',
+        })
+        .click();
+      await expect(
+        dialog.getByRole('button', {
+          name: deleting ? 'Deleting…' : 'Publishing…',
+        }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole('button', { name: deleting ? 'Keep item' : 'Cancel' }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole('button', { name: 'Close editor' }),
+      ).toBeDisabled();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await page.mouse.click(2, 2);
+      await expect(dialog).toBeVisible();
+    } finally {
+      finish();
+    }
+    expect((await completed).status()).toBe(deleting ? 204 : 200);
+    await expect(dialog).toHaveCount(0);
+  }),
+);
+
+it('keeps unsaved credit and source visible after a failed replacement', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const entry = await tristanaRecord(page);
+  const path = '/api/v2/content/entries/' + entry.id + '/';
+  const credit = dialog.getByLabel(/^New image credit/);
+  const source = dialog.getByLabel(/^New image source URL/);
+  await credit.fill('New photographer');
+  await source.fill('https://example.invalid/photo');
+  await actionResponse(
+    page,
+    'POST',
+    mediaPath,
+    () =>
+      dialog.getByLabel('Choose image').setInputFiles({
+        name: 'invalid.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from('Invalid image bytes'),
+      }),
+    400,
+  );
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await fill(dialog, { Summary: 'Keep the summary too' });
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith(path)) writes++;
+  });
+  await dialog.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Upload an image');
+  await expect(credit).toHaveValue('New photographer');
+  await expect(source).toHaveValue('https://example.invalid/photo');
+  expect(writes).toBe(0);
+  const uploaded = await uploadRoleImage(page, 'cadence');
+  await expect(credit).toBeDisabled();
+  await publish(page, dialog, 'PATCH', path);
+  expect(writes).toBe(1);
+  const saved = await tristanaRecord(page);
+  expect(saved.description).toBe('Keep the summary too');
+  expect(saved.image!.asset).toMatchObject({
+    id: uploaded.id,
+    credit: 'New photographer',
+    source_url: 'https://example.invalid/photo',
+  });
+});
+
+it('gives a replacement metadata row a new key and database identity', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const entry = await tristanaRecord(page);
+  const path = '/api/v2/content/entries/' + entry.id + '/';
+  const row = entry.metadata.length + 1;
+  async function addFact(label: string, value: string) {
+    await dialog.getByRole('button', { name: 'Add row' }).click();
+    await fill(dialog, {
+      ['Row ' + row + ' label']: label,
+      ['Row ' + row + ' value']: value,
+    });
+    await publish(page, dialog, 'PATCH', path);
+    return (await tristanaRecord(page)).metadata[row - 1]!;
+  }
+  const original = await addFact('Language', 'French');
+  await page
+    .getByRole('button', { name: 'Edit Tristana', exact: true })
+    .first()
+    .click();
+  await dialog
+    .getByRole('button', { name: 'Remove row ' + row, exact: true })
+    .click();
+  const replacement = await addFact('Platform', 'Mobile');
+  expect(replacement.key).not.toBe(original.key);
+  expect(replacement.id).not.toBe(original.id);
+  expect(replacement.value).toBe('Mobile');
+});
