@@ -73,8 +73,6 @@ it('binds navigation, token storage, confirmation and timers to its owning windo
   services.session.change('username', 'Editor');
   services.session.change('password', 'Password');
   await services.session.login();
-  vi.advanceTimersByTime(1000);
-  await Promise.resolve();
   expect(window.sessionStorage.getItem(tokenKey)).toBe('abc');
   services.session.navigate('/projects');
   expect(services.session.getSnapshot().path).toBe('/projects');
