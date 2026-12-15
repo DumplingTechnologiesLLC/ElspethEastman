@@ -47,11 +47,13 @@ export class BrowserHttp implements Http {
         ...(!multipart ? { 'Content-Type': 'application/json' } : {}),
         'X-CSRFToken': csrf ?? 'null',
       };
-      if (authenticated) headers.Authorization = `Token ${token}`;
+      if (token) headers.Authorization = `Token ${token}`;
       const response = await this.fetcher(
         path,
         method === 'GET'
-          ? undefined
+          ? responseType === 'content'
+            ? { signal: AbortSignal.timeout(15_000) }
+            : undefined
           : {
               method,
               cache: 'no-cache',
