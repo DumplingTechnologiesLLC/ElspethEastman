@@ -18,7 +18,10 @@ import type {
   PageMetadataInput,
   PageScope,
 } from '../models/Page';
-import type { CollectionOrder } from '../models/PageCollection';
+import type {
+  CollectionOrder,
+  CollectionOrderInput,
+} from '../models/PageCollection';
 import type { PageContent } from '../models/PageContent';
 import type { CopyChanges, CopyInput, PageCopy } from '../models/PageCopy';
 import type { PageImage, PageImageInput } from '../models/PageImage';
@@ -56,7 +59,9 @@ export interface ContentRepository {
   chapters: OwnedCollectionRepository<BioChapter, BioChapterInput>;
   currentItems: OwnedCollectionRepository<CurrentItem, CurrentItemInput>;
   practice: (input: MusicFeatureInput) => Promise<ContentResult<MusicFeature>>;
-  reorder: (input: CollectionOrder) => Promise<ContentResult<CollectionOrder>>;
+  reorder: (
+    input: CollectionOrderInput,
+  ) => Promise<ContentResult<CollectionOrder>>;
   feature: (input: FeaturedItem) => Promise<ContentResult<FeaturedItem>>;
   upload: (input: MediaUploadInput) => Promise<ContentResult<MediaAsset>>;
 }

@@ -231,7 +231,7 @@ it('promotes and demotes the same canonical records without changing positions',
     ).not.toBe(page);
 });
 
-it('clears a deleted hero while preserving other selections and keeps practice separate', () => {
+it('requests fresh data for a deleted hero and preserves other selections', () => {
   for (const page of [voice, stream, press]) {
     const featured = withFeaturedItem(page, {
       pageId: page.page.id,
@@ -241,16 +241,14 @@ it('clears a deleted hero while preserving other selections and keeps practice s
       featured,
       '00000000-0000-4000-8000-000000000028',
     );
-    if (
-      removed.kind === PageKind.Home ||
-      removed.kind === PageKind.Music ||
-      removed.kind === PageKind.Bio
-    )
-      throw new Error('Wrong fixture');
-    expect(removed.feature.itemId).toBeNull();
+    expect(removed).toBeNull();
+    const ordinary = withoutEntry(
+      withFeaturedItem(featured, { pageId: page.page.id, itemId: null }),
+      '00000000-0000-4000-8000-000000000028',
+    );
     expect(
       entryPolicy
-        .rows(removed)!
+        .rows(ordinary!)!
         .some((row) => row.id === '00000000-0000-4000-8000-000000000028'),
     ).toBe(false);
   }
@@ -262,7 +260,7 @@ it('clears a deleted hero while preserving other selections and keeps practice s
     featured,
     '00000000-0000-4000-8000-00000000002a',
   );
-  if (otherRemoved.kind !== PageKind.Voiceover)
+  if (otherRemoved?.kind !== PageKind.Voiceover)
     throw new Error('Wrong fixture');
   expect(otherRemoved.feature.itemId).toBe(
     '00000000-0000-4000-8000-000000000028',

@@ -165,7 +165,7 @@ class ContentEntryTests(TestCase):
 
     def test_entries_participate_in_full_membership_reordering_only_on_supported_pages(self):
         first, second = self.create(), self.create(title="Cadence")
-        body = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "ordered_ids": [second["id"], first["id"]]}
+        body = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
         response = self.send("patch", "/api/v2/collections/reorder/", body)
         self.assertEqual(response.status_code, 200)
         self.assertEqual([str(value) for value in self.voice.entries.values_list("public_id", flat=True)], [second["id"], first["id"]])

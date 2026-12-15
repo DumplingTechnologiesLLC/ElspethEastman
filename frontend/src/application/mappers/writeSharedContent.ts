@@ -6,7 +6,7 @@ import type { PageImageInput } from '../../domain/models/PageImage';
 import type { EyebrowInput } from '../../domain/models/Eyebrow';
 import type { TriviaInput } from '../../domain/models/Trivia';
 import type { FeaturedItem } from '../../domain/models/ContentEntry';
-import type { CollectionOrder } from '../../domain/models/PageCollection';
+import type { CollectionOrderInput } from '../../domain/models/PageCollection';
 import type { LinkInputDTO } from '../dto/LinkDTO';
 import type { ImageUseInputDTO } from '../dto/MediaAssetDTO';
 import type { PageMetadataInputDTO } from '../dto/PageDTO';
@@ -15,7 +15,7 @@ import type { PageImageInputDTO } from '../dto/PageImageDTO';
 import type { EyebrowInputDTO } from '../dto/EyebrowDTO';
 import type { TriviaInputDTO } from '../dto/TriviaDTO';
 import type { FeaturedItemDTO } from '../dto/ContentEntryDTO';
-import type { CollectionOrderDTO } from '../dto/PageCollectionDTO';
+import type { CollectionOrderInputDTO } from '../dto/PageCollectionDTO';
 import { mapDefined, mapNullable, suppliedField } from './writeFields';
 
 export function writeLink(input: LinkInput): LinkInputDTO {
@@ -85,11 +85,14 @@ export function writeTrivia(
 export function writeFeature(input: FeaturedItem): FeaturedItemDTO {
   return { page_id: input.pageId, item_id: input.itemId };
 }
-export function writeOrder(input: CollectionOrder): CollectionOrderDTO {
+export function writeOrder(
+  input: CollectionOrderInput,
+): CollectionOrderInputDTO {
   return {
     page_id: input.pageId,
     collection: input.collection,
     section: input.section,
+    expected_ids: [...input.expectedIds],
     ordered_ids: [...input.orderedIds],
   };
 }
