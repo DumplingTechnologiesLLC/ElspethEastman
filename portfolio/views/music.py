@@ -1,7 +1,8 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
-from portfolio.api import ContentAPIView, ContentCreateAPIView
+from portfolio.api import ContentCreateAPIView
+from portfolio.api import ContentAPIView
 from portfolio.models import MusicRelease
 from portfolio.serializers.music import MusicFeatureSerializer, MusicReleaseSerializer
 from portfolio.serializers.music_input import MusicFeatureInputSerializer, MusicReleaseCreateSerializer, MusicReleasePatchSerializer
