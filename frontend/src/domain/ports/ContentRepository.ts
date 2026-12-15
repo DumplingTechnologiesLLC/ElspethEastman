@@ -28,13 +28,20 @@ import type { PageImage, PageImageInput } from '../models/PageImage';
 import type { StreamClip, StreamClipInput } from '../models/StreamClip';
 import type { Trivia, TriviaInput } from '../models/Trivia';
 
+export interface CreateIntent {
+  readonly idempotencyKey?: string;
+}
+
 export interface OwnedCollectionRepository<TRecord, TInput extends PageScope> {
-  create: (input: TInput) => Promise<ContentResult<TRecord>>;
+  create: (input: TInput & CreateIntent) => Promise<ContentResult<TRecord>>;
   update: (
     id: string,
     changes: Partial<Omit<TInput, 'pageId'>>,
   ) => Promise<ContentResult<TRecord>>;
-  remove: (id: string) => Promise<ContentResult<void>>;
+  remove: (
+    id: string,
+    expectedRevision?: string,
+  ) => Promise<ContentResult<void>>;
 }
 
 export interface ContentRepository {
@@ -45,9 +52,14 @@ export interface ContentRepository {
     input: PageMetadataInput,
   ) => Promise<ContentResult<Page>>;
   copy: {
-    create: (input: CopyInput) => Promise<ContentResult<PageCopy>>;
+    create: (
+      input: CopyInput & CreateIntent,
+    ) => Promise<ContentResult<PageCopy>>;
     update: (input: CopyChanges) => Promise<ContentResult<PageCopy>>;
-    remove: (scope: KeyedPageScope) => Promise<ContentResult<void>>;
+    remove: (
+      scope: KeyedPageScope,
+      expectedRevision?: string,
+    ) => Promise<ContentResult<void>>;
   };
   image: (input: PageImageInput) => Promise<ContentResult<PageImage>>;
   eyebrows: OwnedCollectionRepository<Eyebrow, EyebrowInput>;
