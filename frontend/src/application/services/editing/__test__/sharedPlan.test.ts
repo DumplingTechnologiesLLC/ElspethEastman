@@ -117,6 +117,7 @@ it('saves contextual image uses without exposing server asset objects or slot ke
   await image.save(fill(image.draft, Key.AltText, 'New description'));
   expect(page.image).toHaveBeenCalledExactlyOnceWith({
     key: 'portrait',
+    expectedRevision: 'portrait-revision',
     image: {
       assetId: '00000000-0000-4000-8000-000000000014',
       altText: 'New description',

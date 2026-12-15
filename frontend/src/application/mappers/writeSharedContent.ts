@@ -64,6 +64,7 @@ export function writePageImage(input: PageImageInput): PageImageInputDTO {
   return {
     page_id: input.pageId,
     key: input.key,
+    revision: input.expectedRevision,
     image: writeImage(input.image),
   };
 }

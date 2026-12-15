@@ -218,7 +218,14 @@ export function sharedDTO<Kind extends PageKindDTO>(
   return {
     page,
     copy: [aCopyDTO({ page_id: page.id })],
-    images: [{ page_id: page.id, key: 'portrait', image: anImageUseDTO() }],
+    images: [
+      {
+        page_id: page.id,
+        key: 'portrait',
+        revision: 'portrait-revision',
+        image: anImageUseDTO(),
+      },
+    ],
     eyebrows: [
       {
         id: '00000000-0000-4000-8000-000000000064',

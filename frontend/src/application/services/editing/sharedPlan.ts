@@ -72,7 +72,11 @@ export function sharedPlan(
         },
         // Editor validation requires an asset and contextual alt text before saving.
         save: (draft) =>
-          page.image({ key: image.key, image: imageInput(draft)! }),
+          page.image({
+            key: image.key,
+            expectedRevision: image.revision,
+            image: imageInput(draft)!,
+          }),
       };
     }
     case PageCollection.Copy: {
