@@ -1,7 +1,7 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
-from portfolio.api import ContentAPIView
+from portfolio.api import ContentAPIView, ContentCreateAPIView
 from portfolio.models import ContentEntry
 from portfolio.serializers.content_entry import ContentEntrySerializer
 from portfolio.serializers.content_entry_input import ContentEntryCreateSerializer, ContentEntryPatchSerializer
@@ -9,8 +9,10 @@ from portfolio.serializers.input import parse_page_scope
 from portfolio.services.ownership import locked_page
 
 
-class ContentEntryAPIView(ContentAPIView):
-    def post(self, request):
+class ContentEntryAPIView(ContentCreateAPIView):
+    read_serializer = ContentEntrySerializer
+
+    def create(self, request):
         with locked_page(parse_page_scope(request.data)) as page:
             serializer = ContentEntryCreateSerializer(data=request.data, context={"page": page})
             serializer.is_valid(raise_exception=True)
