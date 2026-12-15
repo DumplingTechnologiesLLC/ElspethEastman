@@ -92,7 +92,7 @@ it('renders busy, empty, validation and confirmation states without owning busin
   const form = {
     ...editorView.form,
     canDelete: false,
-    image: { url: null, required: false },
+    image: { url: null, required: false, error: '' },
     rows: { ...editorView.form.rows, canAdd: false },
     fields: editorView.form.fields.map((item) => ({
       ...item,
