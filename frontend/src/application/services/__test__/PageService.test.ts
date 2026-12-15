@@ -33,23 +33,6 @@ function fixture() {
   };
 }
 
-it('expires authentication on a forbidden aggregate read without retaining an editor', async () => {
-  const { service, session, repository } = fixture();
-  session.publish({
-    ...session.getSnapshot(),
-    path: '/cms/voiceover?role=00000000-0000-4000-8000-000000000028',
-  });
-  repository.page.mockResolvedValue({
-    ok: false,
-    error: { status: 403, detail: 'Expired', fields: {} },
-  });
-  await service.load();
-  expect(session.expire).toHaveBeenCalledWith(
-    '/cms/voiceover?role=00000000-0000-4000-8000-000000000028',
-    session.revision(),
-  );
-});
-
 it('loads one aggregate and reuses it across subscribers without refetching', async () => {
   const { service, repository } = fixture();
   const first = service.start();
@@ -174,4 +157,25 @@ it('keeps page identity and caches isolated between page services', async () => 
   await other.load();
   expect(service.getSnapshot().content).toBe(home);
   expect(other.getSnapshot().content).toBe(voiceover);
+});
+
+it('allows a forbidden public page read to retry without clearing the session', async () => {
+  const { service, repository, session, alerts } = fixture();
+  const error = { status: 403, detail: 'Forbidden', fields: {} };
+  repository.page.mockResolvedValueOnce({ ok: false, error });
+  await Promise.all([service.load(), service.load()]);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(session.expire).not.toHaveBeenCalled();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    error,
+    content: null,
+  });
+  expect(alerts.show).toHaveBeenCalledOnce();
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    error: null,
+    content: home,
+  });
 });
