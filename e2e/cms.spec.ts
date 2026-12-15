@@ -611,17 +611,16 @@ it.each(['server', 'network'] as const)((failure) =>
     ).toBeVisible();
   }),
 );
+async function openPortrait(tab: Page) {
+  await tab.getByRole('button', { name: 'Edit portrait', exact: true }).click();
+  return tab.getByRole('dialog');
+}
+
 it('protects an open portrait draft and refreshes the image on CMS re-entry', async ({
   page,
   context,
 }) => {
   const endpoint = '/api/v2/pages/images/';
-  const openPortrait = async (tab: Page) => {
-    await tab
-      .getByRole('button', { name: 'Edit portrait', exact: true })
-      .click();
-    return tab.getByRole('dialog');
-  };
   await login(page, false, '/cms/bio');
   const original = await openPortrait(page);
   const alt = 'Portrait in the recording studio';
