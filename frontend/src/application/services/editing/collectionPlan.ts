@@ -20,7 +20,10 @@ export function collectionPlan<
     save: (draft) =>
       record === null
         ? controller.create(input(draft))
-        : controller.update(record.id, input(draft)),
+        : controller.update(record.id, {
+            ...input(draft),
+            expectedRevision: record.revision,
+          }),
     ...(record === null ? {} : { remove: () => controller.remove(record.id) }),
   };
 }

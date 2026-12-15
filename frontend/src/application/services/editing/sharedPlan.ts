@@ -53,7 +53,10 @@ export function sharedPlan(
               : {}),
             ...(hasAction &&
             (changed(Key.ActionLabel) || changed(Key.ActionUrl))
-              ? { primaryAction: actionInput(draft) }
+              ? {
+                  primaryAction: actionInput(draft),
+                  expectedPrimaryAction: actionInput(initial),
+                }
               : {}),
           };
           if (Object.keys(changes).length === 0)
@@ -114,7 +117,7 @@ export function sharedPlan(
           };
           return copy === null
             ? page.copy.create({ ...input, section: target.section })
-            : page.copy.update(input);
+            : page.copy.update({ ...input, expectedRevision: copy.revision });
         },
         ...(copy === null ? {} : { remove: () => page.copy.remove(key) }),
       };

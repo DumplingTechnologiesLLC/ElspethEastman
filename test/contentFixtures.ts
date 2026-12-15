@@ -70,6 +70,7 @@ export function aCopyDTO(overrides: Partial<PageCopyDTO> = {}): PageCopyDTO {
   return {
     id: '00000000-0000-4000-8000-00000000001e',
     page_id: '00000000-0000-4000-8000-000000000001',
+    revision: 'original-copy-revision',
     key: 'intro-one',
     section: 'intro',
     kind: 'body',
@@ -230,6 +231,7 @@ export function sharedDTO<Kind extends PageKindDTO>(
       {
         id: '00000000-0000-4000-8000-000000000064',
         page_id: page.id,
+        revision: 'original-eyebrow-revision',
         label: 'Voice actor',
         sort_order: 0,
       },
@@ -238,6 +240,7 @@ export function sharedDTO<Kind extends PageKindDTO>(
       {
         id: '00000000-0000-4000-8000-000000000065',
         page_id: page.id,
+        revision: 'original-trivia-revision',
         label: 'Since',
         value: '2012',
         sort_order: 0,
