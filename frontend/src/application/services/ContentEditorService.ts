@@ -23,6 +23,7 @@ export class ContentEditorService
   extends Store<ContentEditorState>
   implements ContentEditorController
 {
+  private nextDetail = 1;
   private plan: EditorPlan | null = null;
   private version = 0;
   constructor(
@@ -35,6 +36,7 @@ export class ContentEditorService
     super(closed);
   }
   open: ContentEditorController['open'] = (target) => {
+    if (this.getSnapshot().saving) return;
     const plan = this.planFor(target);
     if (plan === null) {
       this.alerts.show({
@@ -45,15 +47,20 @@ export class ContentEditorService
       });
       return;
     }
+    this.nextDetail = 1;
     this.version++;
     this.plan = plan;
     this.patch({ ...closed, draft: plan.draft });
   };
-  cancel = () => {
+  cancel: ContentEditorController['cancel'] = (reason = 'dismiss') => {
+    if (this.getSnapshot().saving && reason !== 'unmount') return;
+    this.close();
+  };
+  private close() {
     this.version++;
     this.plan = null;
     this.patch(closed);
-  };
+  }
   change: ContentEditorController['change'] = (key, next) => {
     const { draft, saving, uploading, attributionLocked } = this.getSnapshot();
     if (draft === null || saving) return;
@@ -77,18 +84,19 @@ export class ContentEditorService
       draft.rows.items.length >= draft.rows.max
     )
       return;
-    let index = 1;
-    while (draft.rows.items.some((item) => item.key === `detail-${index}`))
-      index++;
+    // The server updates existing facts by key. Reserve original keys even
+    // after removal and issue each new key only once during this draft.
+    const original = this.plan!.draft.rows!;
+    let key: string;
+    do {
+      key = `detail-${this.nextDetail++}`;
+    } while (original.items.some((item) => item.key === key));
     this.patch({
       draft: {
         ...draft,
         rows: {
           ...draft.rows,
-          items: [
-            ...draft.rows.items,
-            { key: `detail-${index}`, label: '', value: '' },
-          ],
+          items: [...draft.rows.items, { key, label: '', value: '' }],
         },
       },
       error: null,
@@ -172,9 +180,9 @@ export class ContentEditorService
     );
   };
   save = async () => {
-    const { draft, saving, uploading } = this.getSnapshot();
+    const { draft, saving, uploading, attributionLocked } = this.getSnapshot();
     if (draft === null || saving || uploading) return;
-    const error = validateDraft(draft);
+    const error = validateDraft(draft, attributionLocked);
     if (error !== null) {
       this.patch({ error });
       return;
@@ -203,7 +211,7 @@ export class ContentEditorService
       result = rejectContent('Could not save changes. Please try again.');
     }
     if (version !== this.version) return;
-    if (result.ok) this.cancel();
+    if (result.ok) this.close();
     else this.patch({ saving: false, error: result.error });
   }
 }

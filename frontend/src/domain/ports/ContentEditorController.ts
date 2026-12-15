@@ -6,7 +6,8 @@ import type {
 import type { Readable } from './Readable';
 export interface ContentEditorController extends Readable<ContentEditorState> {
   open: (target: EditorTarget) => void;
-  cancel: () => void;
+  /** A user dismissal must wait for publication. Unmount always releases the draft. */
+  cancel: (reason?: 'dismiss' | 'unmount') => void;
   change: (key: EditorFieldKey, value: string) => void;
   addRow: () => void;
   changeRow: (key: string, field: 'label' | 'value', value: string) => void;
