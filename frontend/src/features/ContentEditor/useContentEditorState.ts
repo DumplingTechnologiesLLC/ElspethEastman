@@ -20,7 +20,7 @@ export interface ContentEditorWiring {
 }
 export function useContentEditorState(props: ContentEditorWiring) {
   const controller = useContentEditorService(props);
-  useEffect(() => () => controller.cancel(), [controller]);
+  useEffect(() => () => controller.cancel('unmount'), [controller]);
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -113,7 +113,7 @@ export function useContentEditorState(props: ContentEditorWiring) {
         ? []
         : [...new Set([error.detail, ...Object.values(error.fields).flat()])],
     change: controller.change,
-    cancel: controller.cancel,
+    cancel: () => controller.cancel('dismiss'),
     addRow: controller.addRow,
     changeRow: controller.changeRow,
     removeRow: controller.removeRow,

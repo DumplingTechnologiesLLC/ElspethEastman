@@ -56,9 +56,16 @@ export interface DialogProps {
   readonly title: string;
   readonly context: string;
   readonly onClose: () => void;
+  readonly dismissible?: boolean;
   readonly children: ReactNode;
 }
-export function Dialog({ title, context, onClose, children }: DialogProps) {
+export function Dialog({
+  title,
+  context,
+  onClose,
+  dismissible = true,
+  children,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -80,10 +87,10 @@ export function Dialog({ title, context, onClose, children }: DialogProps) {
       {...stylex.props(css.dialog)}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (dismissible && event.target === event.currentTarget) onClose();
       }}
     >
       <div {...stylex.props(css.body)}>
@@ -94,7 +101,11 @@ export function Dialog({ title, context, onClose, children }: DialogProps) {
               {title}
             </h2>
           </div>
-          <IconButton aria-label="Close editor" onClick={onClose}>
+          <IconButton
+            aria-label="Close editor"
+            disabled={!dismissible}
+            onClick={onClose}
+          >
             <img src={closeIcon} alt="" />
           </IconButton>
         </header>

@@ -89,7 +89,12 @@ export function ContentEditor({
   }, [hasErrors]);
   if (form === null) return null;
   return (
-    <Dialog title={form.title} context="Portfolio editor" onClose={cancel}>
+    <Dialog
+      title={form.title}
+      context="Portfolio editor"
+      dismissible={!saving}
+      onClose={cancel}
+    >
       <form
         ref={ref}
         {...stylex.props(css.form)}
@@ -270,7 +275,7 @@ export function ContentEditor({
                   Delete item
                 </Button>
               )}
-              <Button variant="secondary" onClick={cancel}>
+              <Button variant="secondary" disabled={saving} onClick={cancel}>
                 Cancel
               </Button>
               <Button type="submit" disabled={saving || uploading}>

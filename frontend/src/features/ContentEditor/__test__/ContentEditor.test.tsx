@@ -69,6 +69,35 @@ it('delegates field, row, image, submit, cancel, and delete-intent interactions'
   expect(cancel).toHaveBeenCalledOnce();
 });
 
+it('blocks all dismissal paths during publication and deletion, then allows cancellation again', () => {
+  const cancel = vi.fn();
+  const view = render(<ContentEditor {...editorView} cancel={cancel} saving />);
+  const dialog = screen.getByRole('dialog');
+  const close = screen.getByRole('button', { name: 'Close editor' });
+  const dismiss = screen.getByRole('button', { name: 'Cancel' });
+  expect(dismiss).toBeDisabled();
+  fireEvent.click(dismiss);
+  expect(close).toBeDisabled();
+  fireEvent.click(close);
+  fireEvent.click(dialog);
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
+    false,
+  );
+  view.rerender(
+    <ContentEditor {...editorView} saving confirmingDelete cancel={cancel} />,
+  );
+  expect(close).toBeDisabled();
+  fireEvent.click(dialog);
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
+    false,
+  );
+  expect(cancel).not.toHaveBeenCalled();
+  view.rerender(<ContentEditor {...editorView} cancel={cancel} />);
+  expect(close).toBeEnabled();
+  fireEvent.click(close);
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
 it('renders busy, empty, validation and confirmation states without owning business transitions', () => {
   const remove = vi.fn(),
     confirmDelete = vi.fn();
