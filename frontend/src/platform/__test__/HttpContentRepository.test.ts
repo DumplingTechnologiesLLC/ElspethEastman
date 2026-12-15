@@ -372,6 +372,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     await repository.feature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      targetRevision: null,
       expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
@@ -384,6 +385,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     {
       page_id: '00000000-0000-4000-8000-000000000002',
       item_id: null,
+      target_revision: null,
       expected_item_id: '00000000-0000-4000-8000-000000000028',
     },
     true,
