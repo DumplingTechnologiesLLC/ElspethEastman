@@ -42,7 +42,14 @@ export function browserServices(browser: Window) {
       return () => browser.clearTimeout(id);
     },
   };
+  const limit = Number(
+    browser.document.querySelector<HTMLMetaElement>(
+      'meta[name="media-upload-max-bytes"]',
+    )?.content,
+  );
   return createServiceContainer({
+    maxUploadBytes:
+      Number.isSafeInteger(limit) && limit > 0 ? limit : undefined,
     http: new BrowserHttp(
       browser.fetch.bind(browser),
       () => browser.document.cookie,

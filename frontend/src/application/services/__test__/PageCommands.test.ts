@@ -55,6 +55,7 @@ it('promotes an eligible existing entry and clears promotion without changing id
   expect(repository.feature).toHaveBeenCalledExactlyOnceWith({
     pageId: voice.page.id,
     itemId: '00000000-0000-4000-8000-000000000028',
+    targetRevision: 'original-entry-revision',
     expectedItemId: null,
   });
   expect(promoted).toMatchObject({
@@ -75,6 +76,7 @@ it('promotes an eligible existing entry and clears promotion without changing id
   expect(repository.feature).toHaveBeenLastCalledWith({
     pageId: voice.page.id,
     itemId: null,
+    targetRevision: null,
     expectedItemId: '00000000-0000-4000-8000-000000000028',
   });
   expect(service.getSnapshot().content).toMatchObject({
@@ -102,9 +104,26 @@ it('sends the displayed selection on demotion and leaves it intact on conflict',
   expect(repository.feature).toHaveBeenCalledExactlyOnceWith({
     pageId: dto.page.id,
     itemId: null,
+    targetRevision: null,
     expectedItemId: roleId,
   });
   expect(service.getSnapshot().content).toBe(content);
+});
+
+it('blocks promotion before the page and its revisions have loaded', async () => {
+  const repository = mockContentRepository();
+  const { notifications, site, session } = mockServices();
+  const service = new PageService(
+    voice.page.id,
+    repository,
+    notifications,
+    site,
+    session,
+  );
+  expect(
+    (await service.feature('00000000-0000-4000-8000-000000000028')).ok,
+  ).toBe(false);
+  expect(repository.feature).not.toHaveBeenCalled();
 });
 
 it('rejects unsupported promotion, unknown entries, and invalid canonical acknowledgements', async () => {
