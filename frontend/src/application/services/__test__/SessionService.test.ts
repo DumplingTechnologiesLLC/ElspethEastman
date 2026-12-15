@@ -32,6 +32,7 @@ it.each([false, true])(
       '/login?returnTo=%2Fcms%2Fpress%3Fentry%3D00000000-0000-4000-8000-00000000000c%23coverage',
     );
     expect(ports.tokens.read()).toBeNull();
+    expect(ports.http.request).toHaveBeenCalledTimes(authenticated ? 1 : 0);
     stop();
   },
 );
@@ -56,7 +57,14 @@ it('clears credentials on explicit expiry and retains the CMS return location on
   );
   const stop = session.start();
   await tick();
+  session.change('username', 'Editor');
+  session.change('password', 'Password');
   session.expire(session.getSnapshot().path);
+  expect(session.getSnapshot()).toMatchObject({
+    username: '',
+    password: '',
+    errors: {},
+  });
   await tick();
   expect(ports.tokens.read()).toBeNull();
   expect(session.getSnapshot().authenticated).toBe(false);
@@ -103,7 +111,7 @@ it('returns to the selected CMS item after successful login', async () => {
   session.change('username', 'Editor');
   session.change('password', 'Password');
   await session.login();
-  ports.pending[0]!.callback();
+  expect(ports.pending).toHaveLength(0);
   expect(ports.navigation.go).toHaveBeenLastCalledWith(
     '/cms/voiceover?role=00000000-0000-4000-8000-000000000004',
   );
@@ -159,6 +167,7 @@ it('ignores stale validation responses after expiry and after unsubscribing', as
 
 it('treats a missing session body as unauthenticated', async () => {
   const ports = fixturePorts();
+  ports.tokens.write('editor');
   vi.mocked(ports.http.request).mockResolvedValue({ status: 200, data: null });
   const session = new SessionService(
     ports.http,
@@ -175,6 +184,7 @@ it('treats a missing session body as unauthenticated', async () => {
 
 it('ignores query-only changes during validation and prevents duplicate login requests', async () => {
   const ports = fixturePorts();
+  ports.tokens.write('editor');
   const session = new SessionService(
     ports.http,
     ports.tokens,
@@ -259,4 +269,65 @@ it('does not clear a newer credential when an older logout completes', async () 
   expect(ports.tokens.read()).toBe('new-token');
   expect(session.getSnapshot().authenticated).toBe(true);
   expect(ports.navigation.go).not.toHaveBeenCalled();
+});
+
+it('handles anonymous navigation locally and validates a successful login exactly once', async () => {
+  const ports = fixturePorts();
+  const session = new SessionService(
+    ports.http,
+    ports.tokens,
+    ports.navigation,
+    fakeNotifications(),
+    ports.clock,
+  );
+  const stop = session.start();
+  session.navigate('/projects');
+  session.navigate('/cms/press?tab=all#coverage');
+  expect(ports.navigation.location()).toBe(
+    '/login?returnTo=%2Fcms%2Fpress%3Ftab%3Dall%23coverage',
+  );
+  expect(ports.http.request).not.toHaveBeenCalled();
+  vi.mocked(ports.http.request)
+    .mockResolvedValueOnce({ status: 200, data: { token: 'editor' } })
+    .mockResolvedValueOnce({ status: 200, data: { isAuthenticated: true } });
+  session.change('username', 'Editor');
+  session.change('password', 'Password');
+  await Promise.all([session.login(), session.login()]);
+  await tick();
+  expect(ports.navigation.location()).toBe('/cms/press?tab=all#coverage');
+  expect(ports.tokens.read()).toBe('editor');
+  expect(session.getSnapshot()).toMatchObject({
+    authenticated: true,
+    username: '',
+    password: '',
+    errors: {},
+    submitting: false,
+  });
+  expect(
+    vi.mocked(ports.http.request).mock.calls.map(([path]) => path),
+  ).toEqual(['/api/v2/session/login/', '/api/v2/session/']);
+  stop();
+});
+
+it('ignores a pending login after another credential takes over', async () => {
+  const ports = fixturePorts();
+  const session = new SessionService(
+    ports.http,
+    ports.tokens,
+    ports.navigation,
+    fakeNotifications(),
+    ports.clock,
+  );
+  vi.mocked(ports.http.request).mockResolvedValueOnce({
+    status: 200,
+    data: { token: 'stale' },
+  });
+  session.change('username', 'Editor');
+  session.change('password', 'Password');
+  const pending = session.login();
+  ports.tokens.write('newer');
+  await pending;
+  expect(ports.tokens.read()).toBe('newer');
+  expect(ports.navigation.go).not.toHaveBeenCalled();
+  expect(session.getSnapshot().submitting).toBe(false);
 });
