@@ -201,6 +201,81 @@ it.each(cases)((item) =>
     );
   }),
 );
+async function renameVoiceoverInAnotherTab(page: Page) {
+  const other = await page.context().newPage();
+  try {
+    await login(other, false, '/cms/voiceover');
+    const { page: descriptor } = await aggregate(other, 'voiceover');
+    await other
+      .getByRole('button', { name: 'Page settings', exact: true })
+      .click();
+    const dialog = other.getByRole('dialog');
+    await fill(dialog, { 'URL slug': 'characters' });
+    await publish(
+      other,
+      dialog,
+      'PATCH',
+      '/api/v2/pages/' + descriptor.id + '/',
+    );
+    await expect(other).toHaveURL('/cms/characters');
+  } finally {
+    await other.close();
+  }
+}
+
+it('keeps the Press editor when it reuses a slug freed in another tab', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/press');
+  const press = await aggregate(page, 'press');
+  await renameVoiceoverInAnotherTab(page);
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { 'URL slug': 'voiceover' });
+  await publish(page, dialog, 'PATCH', '/api/v2/pages/' + press.page.id + '/');
+  await expect(page).toHaveURL('/cms/voiceover');
+  await expect(
+    page.getByRole('button', {
+      name: 'Edit Finding her voice again',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(
+    navigation.getByRole('link', { name: 'Press', exact: true }),
+  ).toHaveAttribute('href', '/cms/voiceover');
+  await expect(
+    navigation.getByRole('link', { name: 'Voiceover', exact: true }),
+  ).toHaveAttribute('href', '/cms/characters');
+});
+
+it('keeps a slug changed in another tab when saving only a navigation title', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const voiceover = await aggregate(page, 'voiceover');
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { 'Navigation title': 'Roles' });
+  await renameVoiceoverInAnotherTab(page);
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/pages/' + voiceover.page.id + '/',
+  );
+  await expect(page).toHaveURL('/cms/characters');
+  expect((await aggregate(page, 'voiceover')).page).toMatchObject({
+    id: voiceover.page.id,
+    title: 'Roles',
+    slug: 'characters',
+  });
+});
+
 it('edits page metadata without losing identity, selection, or query state', async ({
   page,
   request,

@@ -87,6 +87,31 @@ it('retains a selected CMS return location through login, reload, public mode, a
     ),
   ).toBeNull();
 });
+it.each(['site', 'pages/*'] as const)((endpoint) =>
+  it(`retries a forbidden public ${endpoint} read without signing the editor out`, async ({
+    page,
+  }) => {
+    await login(page, false, '/cms/voiceover');
+    await page.route(
+      '**/api/v2/' + endpoint + '/',
+      (route) =>
+        route.fulfill({
+          status: 403,
+          json: { detail: 'Forbidden', fields: {} },
+        }),
+      { times: 1 },
+    );
+    await page.goto('/voiceover');
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(page).toHaveURL('/voiceover');
+    await page.getByRole('link', { name: 'Edit page', exact: true }).click();
+    await expect(page).toHaveURL('/cms/voiceover');
+    await expect(
+      page.getByRole('button', { name: 'Edit Tristana', exact: true }),
+    ).toBeVisible();
+  }),
+);
+
 it('expires a rejected CMS mutation and returns to the same page after reauthentication', async ({
   page,
 }) => {
