@@ -9,6 +9,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from portfolio.models import ContentEntry, MediaAsset, Page, PageKind, TriviaItem
+from portfolio.serializers.content_entry import ContentEntrySerializer
 
 
 @skipUnless(connection.vendor == "postgresql", "Row-lock guarantees run against PostgreSQL in CI.")
@@ -56,10 +57,30 @@ class ContentConcurrencyTests(TransactionTestCase):
         asset = MediaAsset.objects.create(file="seed/image.png", width=10, height=10, mime_type="image/png")
         entries = [ContentEntry.objects.create(page=self.voice, title=title, eyebrow="Game", description="Summary", asset=asset, alt_text=title)
                    for title in ("First", "Second")]
-        statuses = self.run_concurrently([("patch", "/api/v2/content/features/", {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id)}) for entry in entries])
-        self.assertEqual(statuses, [200, 200])
+        statuses = self.run_concurrently([
+            ("patch", "/api/v2/content/features/",
+             {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id), "expected_item_id": None})
+            for entry in entries
+        ])
+        self.assertEqual(statuses, [200, 409])
         self.assertEqual(self.voice.entries.filter(is_featured=True).count(), 1)
         self.assertEqual(self.voice.entries.count(), 2)
+
+    def test_only_one_simultaneous_save_of_an_entry_revision_succeeds(self):
+        asset = MediaAsset.objects.create(file="seed/image.png", width=10, height=10, mime_type="image/png")
+        entry = ContentEntry.objects.create(page=self.voice, title="Original", eyebrow="Game", description="Summary",
+                                            asset=asset, alt_text="Role")
+        revision = ContentEntrySerializer(entry).data["revision"]
+        endpoint = f"/api/v2/content/entries/{entry.public_id}/"
+        statuses = self.run_concurrently([
+            ("patch", endpoint, {"revision": revision, "title": title,
+                                  "metadata": [{"key": "details", "label": "Credit", "value": title}]})
+            for title in ("First", "Second")
+        ])
+        self.assertEqual(statuses, [200, 409])
+        entry.refresh_from_db()
+        self.assertIn(entry.title, ("First", "Second"))
+        self.assertEqual(entry.metadata.get().value, entry.title)
 
     def test_image_removal_and_promotion_cannot_leave_an_imageless_hero(self):
         stream, _ = Page.objects.get_or_create(kind=PageKind.STREAMING, defaults={"title": "Streaming", "slug": "streaming"})
@@ -68,7 +89,8 @@ class ContentConcurrencyTests(TransactionTestCase):
                                             alt_text="Stream", action_label="Watch", action_url="https://example.invalid/watch")
         statuses = self.run_concurrently([
             ("patch", "/api/v2/content/features/", {"page_id": str(stream.public_id), "item_id": str(entry.public_id)}),
-            ("patch", f"/api/v2/content/entries/{entry.public_id}/", {"image": None}),
+            ("patch", f"/api/v2/content/entries/{entry.public_id}/",
+             {"revision": ContentEntrySerializer(entry).data["revision"], "image": None}),
         ])
         self.assertEqual(statuses, [200, 400])
         entry.refresh_from_db()

@@ -1,22 +1,33 @@
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import ValidationError
+from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
 
 from portfolio.models import ContentEntry
 from portfolio.services.content_entries import ENTRY_PAGE_KINDS
 from portfolio.services.ownership import locked_page
 
 
-def select_feature(page_id, item_id):
-    """Select an existing member without changing its identity or stored position."""
+class FeatureConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "The featured entry changed. Refresh the page to see the current selection before trying again."
+    default_code = "feature_conflict"
+
+
+def select_feature(*, page_id, item_id, expected_item_id):
+    """Change the selection only if the editor still sees the current featured entry."""
     with locked_page(page_id) as page:
         if page.kind not in ENTRY_PAGE_KINDS:
             raise ValidationError({"page_id": "This page does not support entry promotion."})
+        featured = page.entries.filter(is_featured=True)
+        if featured.values_list("public_id", flat=True).first() != expected_item_id:
+            raise FeatureConflict()
+
         entry = None
         if item_id is not None:
             entry = get_object_or_404(ContentEntry, page=page, public_id=item_id)
             if entry.asset_id is None:
                 raise ValidationError({"item_id": "Add an image before featuring this entry."})
-        page.entries.filter(is_featured=True).update(is_featured=False)
+        featured.update(is_featured=False)
         if entry is not None:
             entry.is_featured = True
             entry.save(update_fields=("is_featured",))
