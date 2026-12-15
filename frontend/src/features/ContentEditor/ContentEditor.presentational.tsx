@@ -154,7 +154,7 @@ export function ContentEditor({
                     aria-describedby={
                       form.image.error !== '' ? imageErrorId : undefined
                     }
-                    disabled={saving || uploading}
+                    disabled={saving || uploading || attributionLocked}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
                       if (file !== undefined) void upload(file);
@@ -171,7 +171,7 @@ export function ContentEditor({
                 {attributionLocked && (
                   <p {...stylex.props(css.hint)}>
                     Credit and source were saved with this upload. Remove the
-                    image to change its attribution.
+                    image before choosing another or changing its attribution.
                   </p>
                 )}
                 {form.image.url !== null && (

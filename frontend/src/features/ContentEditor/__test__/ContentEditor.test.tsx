@@ -169,6 +169,8 @@ it('renders the locked upload attribution boundary and allows replacement metada
   expect(screen.getByLabelText('New image source URL *')).toBeDisabled();
   expect(screen.getByLabelText('Title *')).toBeEnabled();
   view.rerender(<ContentEditor {...props} attributionLocked />);
+  expect(screen.getByLabelText('Choose image')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Remove image' })).toBeEnabled();
   expect(
     screen.getByText(/Credit and source were saved with this upload/),
   ).toBeVisible();
@@ -182,6 +184,7 @@ it('renders the locked upload attribution boundary and allows replacement metada
       }}
     />,
   );
+  expect(screen.getByLabelText('Choose image')).toBeEnabled();
   expect(screen.getByLabelText('New image credit *')).toBeEnabled();
   expect(
     screen.queryByText(/Credit and source were saved with this upload/),
