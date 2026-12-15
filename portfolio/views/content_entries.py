@@ -6,7 +6,7 @@ from portfolio.models import ContentEntry
 from portfolio.serializers.content_entry import ContentEntrySerializer
 from portfolio.serializers.content_entry_input import ContentEntryCreateSerializer, ContentEntryPatchSerializer
 from portfolio.serializers.input import parse_page_scope
-from portfolio.services.ownership import locked_page
+from portfolio.services.ownership import locked_page, require_delete_revision
 
 
 class ContentEntryAPIView(ContentAPIView):
@@ -29,5 +29,7 @@ class ContentEntryDetailAPIView(ContentAPIView):
     def delete(self, request, item_id):
         page_id = get_object_or_404(ContentEntry, public_id=item_id).page_id
         with locked_page(page_id):
-            get_object_or_404(ContentEntry, public_id=item_id).delete()
+            row = get_object_or_404(ContentEntry, page_id=page_id, public_id=item_id)
+            require_delete_revision(request, ContentEntrySerializer, row)
+            row.delete()
         return Response(status=204)
