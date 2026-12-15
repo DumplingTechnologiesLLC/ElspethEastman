@@ -26,6 +26,7 @@ it('retains the wired editor attribution from upload through the published image
         data: {
           page_id: dto.page.id,
           key: 'portrait',
+          revision: 'published-portrait',
           image: { ...dto.images[0]!.image, asset: uploaded },
         },
       } as never;
@@ -70,6 +71,7 @@ it('retains the wired editor attribution from upload through the published image
     {
       page_id: dto.page.id,
       key: 'portrait',
+      revision: dto.images[0]!.revision,
       image: {
         asset_id: uploaded.id,
         alt_text: 'Portrait',

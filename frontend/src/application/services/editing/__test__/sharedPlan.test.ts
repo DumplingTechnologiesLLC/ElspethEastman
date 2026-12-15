@@ -73,18 +73,42 @@ it('keeps Home fixed and limits page-owned primary actions to the supported page
   await musicSettings.save(
     fill(musicSettings.draft, Key.Slug, 'original-music'),
   );
-  expect(other.page.metadata).toHaveBeenCalledWith({
-    title: 'music',
+  expect(other.page.metadata).toHaveBeenCalledExactlyOnceWith({
     slug: 'original-music',
   });
-  const vo = fixture(voice);
-  const voSettings = vo.plan({ type: 'settings' })!;
-  await voSettings.save(voSettings.draft);
-  expect(vo.page.metadata).toHaveBeenCalledWith({
-    title: 'voiceover',
-    slug: 'voiceover',
-    primaryAction: null,
+});
+
+it('submits only changed settings and skips a save when all edits have been undone', async () => {
+  const { page, plan } = fixture(voice);
+  const settings = plan({ type: 'settings' })!;
+  const renamed = fill(settings.draft, Key.Slug, 'characters');
+  const reverted = fill(renamed, Key.Slug, voice.page.slug);
+  expect(await settings.save(reverted)).toMatchObject({ ok: true });
+  expect(page.metadata).not.toHaveBeenCalled();
+  await settings.save(fill(reverted, Key.Title, 'Roles'));
+  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({ title: 'Roles' });
+});
+
+it('preserves an unchanged action and can replace or clear it independently', async () => {
+  const dto = aVoiceoverDTO();
+  const url = 'https://example.invalid/reel';
+  dto.page.primary_action = { label: 'Reel', href: url, is_external: true };
+  const { page, plan } = fixture(toPageContent(dto));
+  const settings = plan({ type: 'settings' })!;
+  await settings.save(fill(settings.draft, Key.Title, 'Characters'));
+  expect(page.metadata).toHaveBeenLastCalledWith({ title: 'Characters' });
+  await settings.save(fill(settings.draft, Key.ActionLabel, 'Listen'));
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    primaryAction: { label: 'Listen', url },
   });
+  await settings.save(fill(settings.draft, Key.ActionUrl, url + '-new'));
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    primaryAction: { label: 'Reel', url: url + '-new' },
+  });
+  await settings.save(
+    fill(fill(settings.draft, Key.ActionLabel, ''), Key.ActionUrl, ''),
+  );
+  expect(page.metadata).toHaveBeenLastCalledWith({ primaryAction: null });
 });
 
 it('saves contextual image uses without exposing server asset objects or slot keys to editing', async () => {
@@ -93,6 +117,7 @@ it('saves contextual image uses without exposing server asset objects or slot ke
   await image.save(fill(image.draft, Key.AltText, 'New description'));
   expect(page.image).toHaveBeenCalledExactlyOnceWith({
     key: 'portrait',
+    expectedRevision: 'portrait-revision',
     image: {
       assetId: '00000000-0000-4000-8000-000000000014',
       altText: 'New description',
