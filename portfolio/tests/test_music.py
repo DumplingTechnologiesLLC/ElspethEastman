@@ -127,6 +127,10 @@ class MusicContentTests(TestCase):
                                                  "action": {"label": "Buy", "url": "https://example.invalid/buy"}})
         self.assertEqual(changed.json()["artwork"]["alt_text"], "New context")
         self.assertEqual(changed.json()["action"]["label"], "Buy")
+        self.assertEqual(self.send("delete", endpoint).status_code, 428)
+        self.headers["HTTP_IF_MATCH"] = f'"{first["revision"]}"'
+        self.assertEqual(self.send("delete", endpoint).status_code, 412)
+        self.headers["HTTP_IF_MATCH"] = '"{}"'.format(changed.json()["revision"])
         deleted = self.send("delete", endpoint)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
