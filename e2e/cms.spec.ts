@@ -1114,13 +1114,11 @@ it('blocks over-limit files in the editor before upload', async ({ page }) => {
   page.on('request', (request) => {
     if (request.url().endsWith(mediaPath)) requests++;
   });
-  await dialog
-    .getByLabel('Choose image')
-    .setInputFiles({
-      name: 'large.png',
-      mimeType: 'image/png',
-      buffer: Buffer.alloc(limit + 1),
-    });
+  await dialog.getByLabel('Choose image').setInputFiles({
+    name: 'large.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(limit + 1),
+  });
   await expect(dialog.getByRole('alert')).toContainText(
     'Choose an image no larger',
   );
