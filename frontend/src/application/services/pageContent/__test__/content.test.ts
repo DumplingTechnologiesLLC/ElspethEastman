@@ -182,8 +182,8 @@ it('preserves canonical membership order for opaque identity ties and keeps old 
   const third = '00000000-0000-4000-8000-000000000003';
   const pageId = '00000000-0000-4000-8000-000000000001';
   const rows = [
-    { id: first, pageId, sortOrder: 0, label: 'First' },
-    { id: second, pageId, sortOrder: 0, label: 'Second' },
+    { id: first, revision: first, pageId, sortOrder: 0, label: 'First' },
+    { id: second, revision: second, pageId, sortOrder: 0, label: 'Second' },
   ];
   const updated = upsertRecord(rows, { ...rows[0]!, label: 'Canonical' });
   expect(updated.map((row) => [row.id, row.label])).toEqual([
@@ -192,6 +192,7 @@ it('preserves canonical membership order for opaque identity ties and keeps old 
   ]);
   const added = upsertRecord(updated, {
     id: third,
+    revision: third,
     pageId,
     sortOrder: 0,
     label: 'Third',

@@ -75,6 +75,8 @@ class PromotionTests(TestCase):
         endpoint = "/api/v2/content/features/"
         data = {"page_id": str(self.voice.public_id), "item_id": str(self.first.public_id)}
         self.assertEqual(self.send("patch", endpoint, data).status_code, 400)
+        data["expected_item_id"] = None
+        self.assertEqual(self.send("patch", endpoint, data).status_code, 400)
         data["target_revision"] = ContentEntrySerializer(self.first).data["revision"]
         self.assertEqual(self.send("patch", endpoint, data).status_code, 200)
         self.assertEqual(self.send("patch", endpoint, {**data, "item_id": None}).status_code, 409)
@@ -107,6 +109,18 @@ class PromotionTests(TestCase):
         self.assertEqual(self.promote(None, expected=str(self.first.public_id)).status_code, 200)
         self.assertEqual(list(self.voice.entries.values_list("pk", flat=True)), [self.second.pk, self.first.pk])
 
+    def test_delete_checks_both_the_content_revision_and_the_reviewed_feature_state(self):
+        target = str(self.first.public_id)
+        endpoint = f"/api/v2/content/entries/{target}/"
+        self.headers["HTTP_IF_MATCH"] = '"{}"'.format(ContentEntrySerializer(self.first).data["revision"])
+        self.assertEqual(self.send("delete", endpoint).status_code, 428)
+        self.assertEqual(self.promote(target).status_code, 200)
+        self.assertEqual(self.send("delete", endpoint + "?expected_featured=false").status_code, 412)
+        self.assertEqual(self.voice.entries.get(is_featured=True), self.first)
+        self.assertEqual(self.promote(None, expected=target).status_code, 200)
+        self.assertEqual(self.send("delete", endpoint + "?expected_featured=true").status_code, 412)
+        self.assertTrue(self.voice.entries.filter(pk=self.first.pk).exists())
+
     def test_editing_a_featured_record_changes_its_canonical_content_and_deleting_it_clears_selection(self):
         revision = ContentEntrySerializer(self.first).data["revision"]
         self.promote(str(self.first.public_id))
@@ -116,7 +130,7 @@ class PromotionTests(TestCase):
         aggregate = self.client.get(f"/api/v2/pages/{self.voice.public_id}/").json()
         self.assertEqual(next(row for row in aggregate["roles"] if row["id"] == aggregate["feature"]["item_id"])["title"], "Updated hero")
         self.headers["HTTP_IF_MATCH"] = '"{}"'.format(edited.json()["revision"])
-        self.assertEqual(self.send("delete", endpoint).status_code, 204)
+        self.assertEqual(self.send("delete", endpoint + "?expected_featured=true").status_code, 204)
         aggregate = self.client.get(f"/api/v2/pages/{self.voice.public_id}/").json()
         self.assertIsNone(aggregate["feature"]["item_id"])
         self.assertEqual([row["id"] for row in aggregate["roles"]], [str(self.second.public_id)])

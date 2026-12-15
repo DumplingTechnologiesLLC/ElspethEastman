@@ -47,15 +47,29 @@ export function sharedPlan(
           const changed = (key: Key) =>
             value(draft, key) !== value(initial, key);
           const changes = {
-            ...(changed(Key.Title) ? { title: value(draft, Key.Title) } : {}),
+            ...(changed(Key.Title)
+              ? {
+                  title: {
+                    expected: content.page.title,
+                    value: value(draft, Key.Title),
+                  },
+                }
+              : {}),
             ...(content.kind !== PageKind.Home && changed(Key.Slug)
-              ? { slug: value(draft, Key.Slug) }
+              ? {
+                  slug: {
+                    expected: content.page.slug,
+                    value: value(draft, Key.Slug),
+                  },
+                }
               : {}),
             ...(hasAction &&
             (changed(Key.ActionLabel) || changed(Key.ActionUrl))
               ? {
-                  primaryAction: actionInput(draft),
-                  expectedPrimaryAction: actionInput(initial),
+                  primaryAction: {
+                    expected: actionInput(initial),
+                    value: actionInput(draft),
+                  },
                 }
               : {}),
           };

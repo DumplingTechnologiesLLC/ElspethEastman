@@ -67,14 +67,16 @@ it('keeps Home fixed and limits page-owned primary actions to the supported page
   const settings = plan({ type: 'settings' })!;
   expect(settings.draft.fields.map((item) => item.key)).toEqual([Key.Title]);
   await settings.save(fill(settings.draft, Key.Title, 'Start'));
-  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({ title: 'Start' });
+  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({
+    title: { expected: home.page.title, value: 'Start' },
+  });
   const other = fixture(music);
   const musicSettings = other.plan({ type: 'settings' })!;
   await musicSettings.save(
     fill(musicSettings.draft, Key.Slug, 'original-music'),
   );
   expect(other.page.metadata).toHaveBeenCalledExactlyOnceWith({
-    slug: 'original-music',
+    slug: { expected: music.page.slug, value: 'original-music' },
   });
 });
 
@@ -86,7 +88,9 @@ it('submits only changed settings and skips a save when all edits have been undo
   expect(await settings.save(reverted)).toMatchObject({ ok: true });
   expect(page.metadata).not.toHaveBeenCalled();
   await settings.save(fill(reverted, Key.Title, 'Roles'));
-  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({ title: 'Roles' });
+  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({
+    title: { expected: voice.page.title, value: 'Roles' },
+  });
 });
 
 it('preserves an unchanged action and can replace or clear it independently', async () => {
@@ -96,23 +100,28 @@ it('preserves an unchanged action and can replace or clear it independently', as
   const { page, plan } = fixture(toPageContent(dto));
   const settings = plan({ type: 'settings' })!;
   await settings.save(fill(settings.draft, Key.Title, 'Characters'));
-  expect(page.metadata).toHaveBeenLastCalledWith({ title: 'Characters' });
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    title: { expected: voice.page.title, value: 'Characters' },
+  });
   await settings.save(fill(settings.draft, Key.ActionLabel, 'Listen'));
   expect(page.metadata).toHaveBeenLastCalledWith({
-    primaryAction: { label: 'Listen', url },
-    expectedPrimaryAction: { label: 'Reel', url },
+    primaryAction: {
+      value: { label: 'Listen', url },
+      expected: { label: 'Reel', url },
+    },
   });
   await settings.save(fill(settings.draft, Key.ActionUrl, url + '-new'));
   expect(page.metadata).toHaveBeenLastCalledWith({
-    primaryAction: { label: 'Reel', url: url + '-new' },
-    expectedPrimaryAction: { label: 'Reel', url },
+    primaryAction: {
+      value: { label: 'Reel', url: url + '-new' },
+      expected: { label: 'Reel', url },
+    },
   });
   await settings.save(
     fill(fill(settings.draft, Key.ActionLabel, ''), Key.ActionUrl, ''),
   );
   expect(page.metadata).toHaveBeenLastCalledWith({
-    primaryAction: null,
-    expectedPrimaryAction: { label: 'Reel', url },
+    primaryAction: { value: null, expected: { label: 'Reel', url } },
   });
 });
 
@@ -212,10 +221,7 @@ it.each([PageCollection.Eyebrows, PageCollection.Trivia] as const)(
         expectedRevision: voice[type][0]!.revision,
       }),
     );
-    expect(page[type].remove).toHaveBeenCalledWith(
-      id,
-      voice[type][0]!.revision,
-    );
+    expect(page[type].remove).toHaveBeenCalledWith(voice[type][0]!);
     expect(
       plan({ type, id: '00000000-0000-4000-8000-0000000003e7' }),
     ).toBeNull();
@@ -268,7 +274,6 @@ it('guards creating the first page action against a concurrent selection', async
     fill(fill(settings.draft, Key.ActionLabel, 'Watch'), Key.ActionUrl, url),
   );
   expect(page.metadata).toHaveBeenCalledWith({
-    primaryAction: { label: 'Watch', url },
-    expectedPrimaryAction: null,
+    primaryAction: { value: { label: 'Watch', url }, expected: null },
   });
 });

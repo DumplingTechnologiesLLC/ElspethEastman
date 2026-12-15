@@ -4,11 +4,11 @@ from rest_framework.response import Response
 
 from portfolio.api import ContentCreateAPIView
 from portfolio.models import PageCopy
-from portfolio.serializers.collection_revision import require_update_revision
+from portfolio.services.preconditions import require_delete_revision, require_update_revision
 from portfolio.serializers.copy import CopyBlockSerializer
 from portfolio.serializers.copy_input import CopyCreateSerializer, CopyPatchSerializer, validate_copy_treatment
 from portfolio.serializers.input import KeyedScopeSerializer
-from portfolio.services.ownership import append_position, locked_page, require_delete_revision
+from portfolio.services.ownership import append_position, locked_page
 
 
 class CopyAPIView(ContentCreateAPIView):

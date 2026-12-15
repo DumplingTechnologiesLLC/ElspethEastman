@@ -6,7 +6,8 @@ from portfolio.models import ContentEntry
 from portfolio.serializers.content_entry import ContentEntrySerializer
 from portfolio.serializers.content_entry_input import ContentEntryCreateSerializer, ContentEntryPatchSerializer
 from portfolio.serializers.input import parse_page_scope
-from portfolio.services.ownership import locked_page, require_delete_revision
+from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 
 
 class ContentEntryAPIView(ContentCreateAPIView):

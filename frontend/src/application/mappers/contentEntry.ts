@@ -25,7 +25,6 @@ export function toEntryMetadata(dto: EntryMetadataDTO): EntryMetadata {
 export function toContentEntry(dto: ContentEntryDTO): ContentEntry {
   return {
     ...toOrderedPageRecord(dto),
-    revision: dto.revision,
     title: dto.title,
     eyebrow: dto.eyebrow,
     description: dto.description,

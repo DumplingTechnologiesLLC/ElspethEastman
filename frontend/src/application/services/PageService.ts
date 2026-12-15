@@ -343,12 +343,12 @@ export class PageService
             value.id === id ? upsert(content, value) : content,
           (content) => member(content, id),
         ),
-      remove: (id, expectedRevision) =>
+      remove: (original) =>
         this.mutate(
-          () => source.remove(id, expectedRevision),
-          (content) => remove(content, id),
-          (content) => member(content, id),
-          { after: () => afterRemove?.(id) },
+          () => source.remove(original),
+          (content) => remove(content, original.id),
+          (content) => member(content, original.id),
+          { after: () => afterRemove?.(original.id) },
         ),
     };
   }

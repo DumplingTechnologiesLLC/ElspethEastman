@@ -8,7 +8,8 @@ from portfolio.serializers.collection_input import (
 )
 from portfolio.serializers.eyebrow import EyebrowSerializer
 from portfolio.serializers.trivia import TriviaSerializer
-from portfolio.services.ownership import locked_page, require_delete_revision
+from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 from portfolio.services.owned_collections import OwnedCollection
 
 
