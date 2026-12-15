@@ -79,8 +79,8 @@ class ContentConcurrencyTests(TransactionTestCase):
         second = TriviaItem.objects.create(page=self.voice, label="Second", value="Fact", sort_order=1)
         statuses = self.run_concurrently([
             ("post", "/api/v2/pages/trivia/", {"page_id": str(self.voice.public_id), "label": "Third", "value": "Fact"}),
-            ("patch", "/api/v2/collections/reorder/", {"page_id": str(self.voice.public_id), "collection": "trivia", "section": None, "ordered_ids": [str(second.public_id), str(first.public_id)]}),
+            ("patch", "/api/v2/collections/reorder/", {"page_id": str(self.voice.public_id), "collection": "trivia", "section": None, "expected_ids": [str(first.public_id), str(second.public_id)], "ordered_ids": [str(second.public_id), str(first.public_id)]}),
         ])
-        self.assertIn(statuses, ([200, 201], [201, 400]))
+        self.assertIn(statuses, ([200, 201], [201, 409]))
         rows = list(self.voice.trivia.values_list("label", "sort_order"))
         self.assertIn(rows, ([('First', 0), ('Second', 1), ('Third', 2)], [('Second', 0), ('First', 1), ('Third', 2)]))

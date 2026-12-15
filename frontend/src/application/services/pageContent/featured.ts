@@ -25,7 +25,7 @@ export function isFeaturedPage(
 export function withEntry(
   content: PageContent,
   entry: ContentEntry,
-): PageContent {
+): PageContent | null {
   if (
     !isFeaturedPage(content) ||
     entry.pageId !== content.page.id ||
@@ -44,9 +44,8 @@ export function withEntry(
       pageId: content.page.id,
       itemId: entry.id,
     });
-  return next.feature.itemId === entry.id
-    ? withFeaturedItem(next, { pageId: content.page.id, itemId: null })
-    : next;
+  // The entry response tells us it was demoted, but omits the new selection.
+  return next.feature.itemId === entry.id ? null : next;
 }
 
 export function withFeaturedItem(
@@ -71,19 +70,20 @@ export function withFeaturedItem(
     : { ...content, entries, feature };
 }
 
-export function withoutEntry(content: PageContent, id: string): PageContent {
+// Deleting the cached feature cannot tell us whether another editor selected a replacement.
+export function withoutEntry(
+  content: PageContent,
+  id: string,
+): PageContent | null {
   if (!isFeaturedPage(content)) return content;
   const rows =
     content.kind === PageKind.Voiceover ? content.roles : content.entries;
   if (!rows.some((row) => row.id === id)) return content;
+  if (content.feature.itemId === id) return null;
   const remaining = withoutRecord(rows, id);
-  const feature =
-    content.feature.itemId === id
-      ? { pageId: content.page.id, itemId: null }
-      : content.feature;
   return content.kind === PageKind.Voiceover
-    ? { ...content, roles: remaining, feature }
-    : { ...content, entries: remaining, feature };
+    ? { ...content, roles: remaining }
+    : { ...content, entries: remaining };
 }
 
 export function withPractice(

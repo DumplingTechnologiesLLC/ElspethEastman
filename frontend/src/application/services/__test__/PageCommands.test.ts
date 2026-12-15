@@ -162,6 +162,7 @@ it('reorders only complete scoped membership, preserving all canonical records',
   expect((await service.reorder(input)).ok).toBe(true);
   expect(repository.reorder).toHaveBeenCalledExactlyOnceWith({
     ...input,
+    expectedIds: ['00000000-0000-4000-8000-000000000028'],
     pageId: '00000000-0000-4000-8000-000000000002',
   });
   expect(service.getSnapshot().content).toMatchObject({

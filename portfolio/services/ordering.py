@@ -1,4 +1,5 @@
-from rest_framework.exceptions import ValidationError
+from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
 
 from portfolio.models import Appearance, BioChapter, ContentEntry, Eyebrow, MusicRelease, PageCopy, PageKind, TriviaItem
 from portfolio.services.content_entries import ENTRY_PAGE_KINDS
@@ -12,6 +13,12 @@ COLLECTION_PAGE_KINDS = {"content_entries": ENTRY_PAGE_KINDS, "releases": {PageK
                         "appearances": {PageKind.PRESS}, "bio_chapters": {PageKind.BIO}, "current_items": {PageKind.BIO}}
 
 ENTRY_COLLECTIONS = {"content_entries": "entries", "stream_clips": "stream_clips", "current_items": "current_items"}
+
+
+class OrderConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "This list changed. Refresh the page to see the current order before trying again."
+    default_code = "order_conflict"
 
 
 def reorder_collection(data):
@@ -31,11 +38,15 @@ def reorder_collection(data):
             queryset = queryset.filter(section=section)
         elif section is not None:
             raise ValidationError({"section": "This collection does not have sections."})
-        members = {row.public_id: row for row in queryset}
-        if len(ids) != len(set(ids)) or set(ids) != set(members):
-            raise ValidationError({"ordered_ids": "Include every current member exactly once."})
+        expected = data["expected_ids"]
+        if len(ids) != len(set(ids)) or len(ids) != len(expected) or set(ids) != set(expected):
+            raise ValidationError({"ordered_ids": "Include every member exactly once."})
+        # Use the same stable ordering as the page aggregate while holding its write lock.
+        members = {row.public_id: row for row in queryset.order_by("sort_order", "id")}
+        if expected != list(members):
+            raise OrderConflict()
         ordered = [members[pk] for pk in ids]
         for position, row in enumerate(ordered):
             row.sort_order = position
         model.objects.bulk_update(ordered, ["sort_order"])
-        return {**data, "page_id": page.public_id}
+        return {"page_id": page.public_id, "collection": collection, "section": section, "ordered_ids": ids}

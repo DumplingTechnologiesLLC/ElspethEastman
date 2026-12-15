@@ -322,6 +322,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       pageId: '00000000-0000-4000-8000-000000000002',
       collection: PageCollection.ContentEntries,
       section: null,
+      expectedIds: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       orderedIds: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
@@ -346,6 +350,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       page_id: '00000000-0000-4000-8000-000000000002',
       collection: 'content_entries',
       section: null,
+      expected_ids: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       ordered_ids: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
