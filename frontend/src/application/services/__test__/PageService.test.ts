@@ -21,6 +21,7 @@ function fixture() {
   const alerts = fakeNotifications();
   return {
     repository,
+    session,
     alerts,
     service: new PageService(
       '00000000-0000-4000-8000-000000000001',
@@ -156,4 +157,25 @@ it('keeps page identity and caches isolated between page services', async () => 
   await other.load();
   expect(service.getSnapshot().content).toBe(home);
   expect(other.getSnapshot().content).toBe(voiceover);
+});
+
+it('allows a forbidden public page read to retry without clearing the session', async () => {
+  const { service, repository, session, alerts } = fixture();
+  const error = { status: 403, detail: 'Forbidden', fields: {} };
+  repository.page.mockResolvedValueOnce({ ok: false, error });
+  await Promise.all([service.load(), service.load()]);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(session.expire).not.toHaveBeenCalled();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    error,
+    content: null,
+  });
+  expect(alerts.show).toHaveBeenCalledOnce();
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    error: null,
+    content: home,
+  });
 });

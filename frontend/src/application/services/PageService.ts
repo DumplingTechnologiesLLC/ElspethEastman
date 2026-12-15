@@ -75,9 +75,7 @@ export class PageService
   implements PageController
 {
   private content: PageContent | null = null;
-  private pending:
-    | { revision: number; reply: Promise<ContentResult<PageContent>> }
-    | undefined;
+  private pending: Promise<ContentResult<PageContent>> | undefined;
   private version = 0;
   private consumers = 0;
   readonly eyebrows: PageController['eyebrows'];
@@ -170,21 +168,17 @@ export class PageService
       return;
     }
     this.patch({ status: 'loading', error: null });
-    this.pending ??= {
-      revision: this.session.revision(),
-      reply: this.repository
-        .page(this.pageId)
-        .catch((): ContentResult<PageContent> => ({
-          ok: false,
-          error: {
-            status: null,
-            detail: 'Could not load this page. Please try again.',
-            fields: {},
-          },
-        })),
-    };
-    const { revision, reply } = this.pending;
-    let result = await reply;
+    this.pending ??= this.repository
+      .page(this.pageId)
+      .catch((): ContentResult<PageContent> => ({
+        ok: false,
+        error: {
+          status: null,
+          detail: 'Could not load this page. Please try again.',
+          fields: {},
+        },
+      }));
+    let result = await this.pending;
     this.pending = undefined;
     if (result.ok && result.value.page.id !== this.pageId)
       result = {
@@ -199,10 +193,6 @@ export class PageService
     if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
-      if (result.error.status === 403) {
-        this.session.expire(this.session.getSnapshot().path, revision);
-        return;
-      }
       this.alerts.show({
         title: 'Could not load the page',
         content: result.error.detail,
