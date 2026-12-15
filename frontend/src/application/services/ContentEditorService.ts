@@ -5,10 +5,41 @@ import type { MediaController } from '../../domain/ports/MediaController';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
 import { rejectContent } from '../../domain/models/ContentResult';
 import type { ContentResult } from '../../domain/models/ContentResult';
-import type { MediaAsset } from '../../domain/models/MediaAsset';
+import type {
+  MediaAsset,
+  MediaUploadInput,
+} from '../../domain/models/MediaAsset';
+import type { IdentifierSource } from '../../domain/ports/IdentifierSource';
 import type { EditorPlan } from './editing/EditorPlan';
 import { validateDraft, value } from './editing/draft';
 import { Store } from './Store';
+
+// Match the upload receipt's identity. Browsers create new File objects on
+// reselection and the server ignores filenames. Compare only possible retries.
+async function sameUpload(previous: MediaUploadInput, next: MediaUploadInput) {
+  const left = previous.file;
+  const right = next.file;
+  if (
+    previous.credit !== next.credit ||
+    previous.sourceUrl !== next.sourceUrl ||
+    left.type !== right.type ||
+    left.size !== right.size
+  )
+    return false;
+  if (left === right) return true;
+  const chunk = 256 * 1024;
+  for (let i = 0; i < left.size; i += chunk) {
+    // oxlint-disable-next-line no-await-in-loop -- Read only one pair of chunks at a time to bound memory.
+    const [a, b] = await Promise.all([
+      left.slice(i, i + chunk).arrayBuffer(),
+      right.slice(i, i + chunk).arrayBuffer(),
+    ]);
+    const bytes = new Uint8Array(b);
+    if (new Uint8Array(a).some((byte, index) => byte !== bytes[index]))
+      return false;
+  }
+  return true;
+}
 
 const closed: ContentEditorState = {
   draft: null,
@@ -25,12 +56,17 @@ export class ContentEditorService
 {
   private plan: EditorPlan | null = null;
   private version = 0;
+  // A lost response leaves the draft open. Retry the same operation until it
+  // succeeds or the editor opens a new draft.
+  private createKey: string | undefined;
+  private lastUpload: Required<MediaUploadInput> | undefined;
   constructor(
     private planFor: (
       target: Parameters<ContentEditorController['open']>[0],
     ) => EditorPlan | null,
     private media: Pick<MediaController, 'upload'>,
     private alerts: UIAlerts,
+    private identifiers: IdentifierSource,
   ) {
     super(closed);
   }
@@ -47,11 +83,14 @@ export class ContentEditorService
     }
     this.version++;
     this.plan = plan;
+    this.createKey = undefined;
+    this.lastUpload = undefined;
     this.patch({ ...closed, draft: plan.draft });
   };
   cancel = () => {
     this.version++;
     this.plan = null;
+    this.lastUpload = undefined;
     this.patch(closed);
   };
   change: ContentEditorController['change'] = (key, next) => {
@@ -128,8 +167,17 @@ export class ContentEditorService
   removeImage = () => {
     const { draft, saving, uploading } = this.getSnapshot();
     if (draft?.image == null || saving || uploading) return;
+    this.lastUpload = undefined;
     this.patch({
-      draft: { ...draft, image: { ...draft.image, asset: null } },
+      draft: {
+        ...draft,
+        fields: draft.fields.map((item) =>
+          item.key === Key.Credit || item.key === Key.SourceUrl
+            ? { ...item, value: '' }
+            : item,
+        ),
+        image: { ...draft.image, asset: null },
+      },
       attributionLocked: false,
       error: null,
     });
@@ -148,21 +196,31 @@ export class ContentEditorService
     });
   };
   upload: ContentEditorController['upload'] = async (file) => {
-    const { draft, saving, uploading } = this.getSnapshot();
-    if (draft?.image == null || saving || uploading) return;
+    const { draft, saving, uploading, attributionLocked } = this.getSnapshot();
+    if (draft?.image == null || saving || uploading || attributionLocked)
+      return;
     const version = this.version;
     this.patch({ uploading: true, error: null });
     let result: ContentResult<MediaAsset>;
     try {
-      result = await this.media.upload({
+      const input = {
         file,
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
-      });
+      };
+      const previous = this.lastUpload;
+      const retry = previous && (await sameUpload(previous, input));
+      if (version !== this.version) return;
+      const idempotencyKey = retry
+        ? previous.idempotencyKey
+        : this.identifiers.next();
+      this.lastUpload = { ...input, idempotencyKey };
+      result = await this.media.upload(this.lastUpload);
     } catch {
       result = rejectContent('Could not upload this image. Please try again.');
     }
     if (version !== this.version) return;
+    if (result.ok) this.lastUpload = undefined;
     const current = this.getSnapshot().draft!;
     this.patch(
       result.ok
@@ -192,7 +250,10 @@ export class ContentEditorService
       this.patch({ error });
       return;
     }
-    await this.commit(() => this.plan!.save(draft));
+    await this.commit(() => {
+      this.createKey ??= this.identifiers.next();
+      return this.plan!.save(draft, { idempotencyKey: this.createKey });
+    });
   };
   confirmDelete = (confirm: boolean) => {
     const { draft, saving, uploading } = this.getSnapshot();

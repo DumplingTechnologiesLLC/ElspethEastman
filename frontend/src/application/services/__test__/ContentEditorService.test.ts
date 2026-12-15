@@ -39,7 +39,10 @@ function fixture(
     save,
     remove,
   }));
-  const service = new ContentEditorService(planFor, { upload }, notifications);
+  let sequence = 0;
+  const service = new ContentEditorService(planFor, { upload }, notifications, {
+    next: () => String(++sequence),
+  });
   return { service, save, remove, upload, planFor, notifications };
 }
 const rich = {
@@ -207,13 +210,17 @@ it('uploads an unattached asset while retaining concurrent field edits and conta
     'New description',
   );
   expect(upload).toHaveBeenCalledExactlyOnceWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: '',
     sourceUrl: '',
   });
+  await service.upload(file);
+  expect(upload).toHaveBeenCalledOnce();
+  service.removeImage();
   upload.mockResolvedValueOnce(rejectContent('Upload failed'));
   await service.upload(file);
-  expect(service.getSnapshot().draft!.image!.asset).toBe(asset);
+  expect(service.getSnapshot().draft!.image!.asset).toBeNull();
   upload.mockRejectedValueOnce(new Error('Offline'));
   await service.upload(file);
   expect(service.getSnapshot().error?.detail).toContain('Could not upload');
@@ -292,12 +299,83 @@ it('keeps committed attribution immutable until the image is removed for replace
   );
   service.removeImage();
   expect(service.getSnapshot().attributionLocked).toBe(false);
+  expect(value(service.getSnapshot().draft!, Key.Credit)).toBe('');
+  expect(value(service.getSnapshot().draft!, Key.SourceUrl)).toBe('');
   service.change(Key.Credit, 'Replacement credit');
   service.change(Key.SourceUrl, 'https://example.invalid/replacement');
   await service.upload(file);
   expect(upload).toHaveBeenLastCalledWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: 'Replacement credit',
     sourceUrl: 'https://example.invalid/replacement',
   });
+});
+
+it('keeps separate creation and upload keys through ambiguous failures and rotates them for new work', async () => {
+  const { service, save, upload } = fixture({
+    ...rich,
+    image: { asset: null, required: false },
+  });
+  service.open({ type: 'settings' });
+  upload.mockRejectedValueOnce(new Error('Connection lost'));
+  await service.upload(file);
+  await service.upload(file);
+  const uploaded = upload.mock.calls.map(([input]) => input.idempotencyKey);
+  expect(uploaded).toEqual(['1', '1']);
+  service.removeImage();
+  await service.upload(file);
+  expect(upload.mock.lastCall![0].idempotencyKey).toBe('2');
+  service.change(Key.AltText, 'Artwork');
+  save.mockResolvedValueOnce(rejectContent('Response lost'));
+  await service.save();
+  await service.save();
+  expect(save.mock.calls.map(([, intent]) => intent?.idempotencyKey)).toEqual([
+    '3',
+    '3',
+  ]);
+  service.open({ type: 'settings' });
+  await service.save();
+  expect(save.mock.lastCall![1]?.idempotencyKey).toBe('4');
+});
+
+it('reuses a receipt only for the same image bytes, type and attribution', async () => {
+  const { service, upload } = fixture(rich);
+  service.open({ type: 'settings' });
+  upload.mockResolvedValue(rejectContent('Connection lost'));
+  const select = (bytes: string, type = 'image/png', name = 'image.png') =>
+    service.upload(new File([bytes], name, { type, lastModified: 1 }));
+  await select('image');
+  await select('image', 'image/png', 'renamed.png');
+  await select('IMAGE');
+  await select('longer');
+  await select('longer', 'image/jpeg');
+  service.change(Key.Credit, 'Other photographer');
+  await select('longer', 'image/jpeg');
+  service.change(Key.SourceUrl, 'https://example.invalid/new');
+  await select('longer', 'image/jpeg');
+  expect(upload.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([
+    '1',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+  ]);
+});
+
+it('does not send a retry if the draft closes while comparing the files', async () => {
+  const { service, upload } = fixture(rich);
+  service.open({ type: 'settings' });
+  upload.mockResolvedValue(rejectContent('Connection lost'));
+  await service.upload(file);
+  const pending = service.upload(
+    new File(['image'], 'copy.png', { type: 'image/png' }),
+  );
+  service.cancel();
+  service.open({ type: 'settings' });
+  await pending;
+  expect(upload).toHaveBeenCalledOnce();
+  expect(service.getSnapshot().uploading).toBe(false);
 });
