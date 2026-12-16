@@ -249,6 +249,23 @@ it('keeps each toolbar outside the content and prevents badge or label taps from
     }
     if (title !== null && label !== null) {
       await page.setViewportSize({ width: 768, height: 960 });
+      if (kind !== 'bio') {
+        const copies = page.getByRole('group', {
+          name: title + ' editor controls',
+          exact: true,
+        });
+        await expect(copies).toHaveCount(2);
+        await expect(copies.first().getByTitle('Drag to reorder')).toHaveCount(
+          0,
+        );
+        await expect(
+          copies.first().getByRole('button', { name: /^Move / }),
+        ).toHaveCount(0);
+        await expect(copies.last().getByTitle('Drag to reorder')).toBeVisible();
+        await expect(
+          copies.last().getByRole('button', { name: /^Move / }),
+        ).toHaveCount(2);
+      }
       const target = toolbar(title)
         .locator('..')
         .getByText(label, { exact: true });
@@ -256,10 +273,27 @@ it('keeps each toolbar outside the content and prevents badge or label taps from
       // Use a real coordinate click. Locator clicks can retry around an obstruction.
       const rect = (await target.boundingBox())!;
       await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      if (kind === 'voiceover' || kind === 'press')
+      if (kind === 'voiceover' || kind === 'press') {
+        const close = page.getByRole('button', { name: 'Close detail' });
+        await expect(close).toBeVisible();
         await expect(
-          page.getByRole('button', { name: 'Close detail' }),
-        ).toBeVisible();
+          toolbar(title).getByRole('button', { name: 'Edit ' + title }),
+        ).toBeEnabled();
+        await expect(toolbar(title).getByTitle('Drag to reorder')).toHaveCount(
+          0,
+        );
+        await expect(
+          toolbar(title).getByRole('button', { name: /^Move / }),
+        ).toHaveCount(0);
+        await close.click();
+        const opener = page
+          .getByRole('button', { name: 'Open ' + title, exact: true })
+          .last();
+        await expect(opener).toBeFocused();
+        await page.goBack();
+        await close.click();
+        await expect(opener).toBeFocused();
+      }
       expect(writes, kind).toEqual([]);
     }
   }

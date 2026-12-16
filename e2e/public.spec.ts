@@ -211,9 +211,7 @@ it.each([
       page.getByRole('button', { name: 'Close detail' }),
     ).toBeVisible();
     await page.goForward();
-    await expect(
-      page.getByRole('button', { name: 'Open ' + title }),
-    ).toBeVisible();
+    await expect(trigger).toBeFocused();
     expect(reads).toBe(1);
     await page.goto('/' + kind + '?' + parameter + '=999999');
     await expect(
@@ -344,4 +342,35 @@ it('shows the entire featured stream summary without a detail view', async ({
           node.closest('article')!.getBoundingClientRect().bottom,
     ),
   ).toBe(true);
+});
+
+it('opens the last role at the top on small screens and returns to it after Back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const content = await aggregate(page, 'voiceover');
+  const heading = content.copy.find((block) => block.section === 'roles')!;
+  heading.value = 'CryptOfTheNecroDancerAndCadenceOfHyrule';
+  await page.route('**/api/v2/pages/' + content.page.id + '/', (route) =>
+    route.fulfill({ json: content }),
+  );
+  await page.goto('/voiceover');
+  await stablePage(page);
+  const trigger = page.getByRole('button', { name: 'Open Major Enatsu' });
+  const close = page.getByRole('button', { name: 'Close detail' });
+  await trigger.click();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByText(heading.value + ' · Selected', { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await close.click();
+  await expect(trigger).toBeFocused();
+  await page.goBack();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeInViewport();
 });

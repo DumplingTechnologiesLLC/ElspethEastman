@@ -117,11 +117,14 @@ export function Editable({
   label,
   children,
   placement = 'below',
+  inCollection = false,
 }: {
   readonly actions: EditableActions | null;
   readonly label: string;
   readonly children: ReactNode;
   readonly placement?: 'below' | 'inline';
+  /** Only rows in the ordered list can initiate or accept moves. */
+  readonly inCollection?: boolean;
 }) {
   const [side, setSide] = useState<'before' | 'after' | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
@@ -144,8 +147,9 @@ export function Editable({
     target.focus();
   }, [busy]);
   if (actions === null) return children;
-  const { order, disabled } = actions;
   const inline = placement === 'inline';
+  const { disabled } = actions;
+  const order = inCollection ? actions.order : null;
   return (
     <div
       {...stylex.props(

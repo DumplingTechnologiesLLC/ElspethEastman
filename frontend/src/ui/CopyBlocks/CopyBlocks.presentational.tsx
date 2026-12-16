@@ -93,6 +93,7 @@ export function CopyBlocks({
         const Element = elements[block.kind];
         return (
           <Editable
+            inCollection
             key={block.key}
             label={editorLabel('text block', index, block.text)}
             actions={block.actions}

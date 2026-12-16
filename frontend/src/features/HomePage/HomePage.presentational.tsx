@@ -198,6 +198,7 @@ export function HomePage({
           )}
           {identities.map((identity, index) => (
             <Editable
+              inCollection
               key={identity.id}
               label={editorLabel('identity label', index, identity.label)}
               placement="inline"

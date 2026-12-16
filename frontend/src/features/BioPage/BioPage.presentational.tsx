@@ -258,6 +258,7 @@ export function BioPage({
             <div {...stylex.props(css.chapters)}>
               {chapters.map((row) => (
                 <Editable
+                  inCollection
                   key={row.id}
                   label={row.heading}
                   actions={row.actions}
@@ -297,7 +298,12 @@ export function BioPage({
             <CopyBlocks blocks={currentHeading} sectionHeading />
             <div {...stylex.props(css.current)}>
               {current.map((row) => (
-                <Editable key={row.id} label={row.title} actions={row.actions}>
+                <Editable
+                  inCollection
+                  key={row.id}
+                  label={row.title}
+                  actions={row.actions}
+                >
                   <article {...stylex.props(css.currentCard)}>
                     <p {...stylex.props(css.label)}>{row.eyebrow}</p>
                     <h3 {...stylex.props(css.currentTitle)}>{row.title}</h3>
