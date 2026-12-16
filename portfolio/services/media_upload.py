@@ -3,7 +3,6 @@ from uuid import uuid4
 import warnings
 
 from django.conf import settings
-from django.db import transaction
 from PIL import Image, UnidentifiedImageError
 from rest_framework.exceptions import ValidationError
 
@@ -45,14 +44,10 @@ def inspect_upload(upload):
     return DecodedImage(width=width, height=height, mime_type=mime_type, extension=extension)
 
 
-def store_upload(upload, decoded, credit, source_url):
+def store_upload(upload, decoded, credit, source_url, *, rollback):
     asset = MediaAsset(width=decoded.width, height=decoded.height, mime_type=decoded.mime_type,
                        credit=credit, source_url=source_url)
     asset.file.save(f"{uuid4().hex}.{decoded.extension}", upload, save=False)
-    try:
-        with transaction.atomic():
-            asset.save()
-    except Exception:
-        asset.file.delete(save=False)
-        raise
+    rollback.callback(asset.file.delete, save=False)
+    asset.save()
     return asset

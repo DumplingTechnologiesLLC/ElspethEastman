@@ -1,6 +1,7 @@
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.staticfiles import finders
@@ -14,10 +15,14 @@ from portfolio.tests.base import EmptyPortfolioTestCase
 
 
 seed = import_module("portfolio.migrations.0006_seed_renderer_defaults")
+repair = import_module("portfolio.migrations.0014_reconcile_seed_copy")
 
 
 class StartupContentTests(TestCase):
     def test_migrations_initialize_every_public_aggregate_without_upload_storage(self):
+        for kind in seed.LEGACY_SKILLS:
+            paragraph = PageCopy.objects.get(page__kind=kind, key="intro-body")
+            self.assertEqual(paragraph.value, seed.INTRO[kind][2])
         self.assertEqual(Page.objects.count(), 6)
         for page in Page.objects.all():
             with self.subTest(kind=page.kind):
@@ -33,6 +38,63 @@ class StartupContentTests(TestCase):
 class SeedPreservationTests(EmptyPortfolioTestCase):
     def initialize(self):
         seed.seed_defaults(apps, SimpleNamespace(connection=connection))
+
+    def add_copy(self, kind, section, treatment="body"):
+        return PageCopy.objects.create(
+            page=Page.objects.get(kind=kind), key=f"copy-{uuid4()}", section=section,
+            kind=treatment, value="Client copy", sort_order=7,
+        )
+
+    def test_seed_only_populates_empty_sections_including_sections_with_custom_keys(self):
+        existing = [
+            self.add_copy("bio", "intro", "headline"),
+            self.add_copy("bio", "intro"),
+            self.add_copy("bio", "short_bio"),
+            self.add_copy("press", "coverage", "section_label"),
+        ]
+        self.initialize()
+        self.initialize()
+        for row in existing:
+            self.assertCountEqual(PageCopy.objects.filter(page=row.page, section=row.section),
+                                  [item for item in existing if item.page == row.page and item.section == row.section])
+        self.assertTrue(PageCopy.objects.filter(page__kind="press", section="appearances").exists())
+        self.assertTrue(PageImage.objects.filter(page__kind="bio", key="portrait").exists())
+
+    def test_legacy_fields_are_classified_independently_and_preserve_authored_whitespace(self):
+        legacy = Skills.objects.get()
+        legacy.voice_acting = "Updated voice paragraph.\nSecond line."
+        legacy.streaming = " ".join(legacy.streaming.split())
+        legacy.save()
+        self.initialize()
+        for kind in ("music", "streaming"):
+            self.assertEqual(PageCopy.objects.get(page__kind=kind, key="intro-body").value, seed.INTRO[kind][2])
+        self.assertEqual(PageCopy.objects.get(page__kind="voiceover", key="intro-body").value, legacy.voice_acting)
+
+    def test_repair_only_removes_unmodified_defaults_appended_after_older_cms_content(self):
+        sections = {("bio", "intro"), ("bio", "short_bio"), ("press", "coverage"), ("music", "intro")}
+        originals = [self.add_copy(kind, section) for kind, section in sections]
+        for kind, section, defaults in seed.copy_sections():
+            if (kind, section) in sections:
+                for key, treatment, value, order in defaults:
+                    PageCopy.objects.create(page=Page.objects.get(kind=kind), section=section, key=key,
+                                            kind=treatment, value=value, sort_order=order)
+        PageCopy.objects.filter(page__kind="music", key="intro-body").update(value="Edited after migration")
+        self.initialize()
+        later = self.add_copy("home", "intro")
+        old = PageCopy.objects.get(page__kind="streaming", key="intro-body")
+        old.value = seed.LEGACY_SKILLS["streaming"][1]
+        old.save()
+        for _ in range(2):
+            repair.reconcile_copy(apps, SimpleNamespace(connection=connection))
+        for row in originals:
+            if row.page.kind != "music":
+                self.assertEqual(PageCopy.objects.get(page=row.page, section=row.section), row)
+        self.assertEqual(PageCopy.objects.get(page__kind="music", key="intro-body").value, "Edited after migration")
+        self.assertEqual(PageCopy.objects.filter(page__kind="music", section="intro").count(), 4)
+        self.assertTrue(PageCopy.objects.filter(pk=later.pk).exists())
+        self.assertTrue(PageCopy.objects.filter(page=later.page, key="intro-headline").exists())
+        old.refresh_from_db()
+        self.assertEqual(old.value, seed.INTRO["streaming"][2])
 
     def test_bundled_assets_exist_with_the_frozen_dimensions_and_approved_album_sources(self):
         Skills.objects.all().delete()

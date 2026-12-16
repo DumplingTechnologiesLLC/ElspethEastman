@@ -15,3 +15,7 @@ The bucket or CDN must permit public image reads under `portfolio/`. The applica
 Uploads are authenticated multipart requests. The server decodes and verifies JPEG, PNG, and WebP images, checks the declared MIME type, rejects unsafe dimensions or oversized files, and stores verified dimensions. An upload creates an unattached asset; saving its owning page/card attaches it separately. Canceling an editor does not replace the current image. Asset cleanup must account for reuse before deleting any file.
 
 Before rollout, verify upload, attachment, and public retrieval against the staging bucket, then replace/restart the staging app and confirm retrieval still succeeds. This PR only adds configuration and code; it provisions no infrastructure and changes no live environment settings.
+
+## Upload retries
+
+An editor can retry an upload with the same idempotency key for one day. The server prunes expired receipts in a separate, bounded operation before opening the creation transaction. If writing the asset, recording the receipt or committing the transaction fails, the request attempts to delete all files it wrote. A process crash or a storage deletion failure still requires reconciliation. A successful upload can also remain unattached if a later page save fails.
