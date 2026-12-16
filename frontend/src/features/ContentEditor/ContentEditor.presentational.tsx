@@ -6,6 +6,7 @@ import { tokens } from '../../ui/tokens.stylex';
 import type { useContentEditorState } from './useContentEditorState';
 
 const css = stylex.create({
+  confirmation: { overflowWrap: 'anywhere' },
   fields: { display: 'contents' },
   form: {
     display: 'flex',
@@ -60,6 +61,18 @@ const css = stylex.create({
     marginTop: 8,
   },
 });
+function LocalPreview({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    ref.current!.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <img ref={ref} {...stylex.props(css.image)} alt="Current image preview" />
+  );
+}
+
 export function ContentEditor({
   form,
   saving,
@@ -73,7 +86,7 @@ export function ContentEditor({
   changeRow,
   removeRow,
   moveRow,
-  upload,
+  selectImage,
   removeImage,
   save,
   confirmDelete,
@@ -81,20 +94,31 @@ export function ContentEditor({
 }: ReturnType<typeof useContentEditorState>) {
   const ref = useRef<HTMLFormElement>(null);
   const imageErrorId = useId();
-  const hasErrors = errors.length > 0;
+  const summary = useRef<HTMLDivElement>(null);
+  const wasConfirming = useRef(false);
   useEffect(() => {
-    if (hasErrors)
+    if (confirmingDelete || wasConfirming.current) {
+      const action = confirmingDelete ? 'keep' : 'delete';
       ref.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled')
+        ?.querySelector<HTMLElement>(`[data-action="${action}"]`)
         ?.focus();
-  }, [hasErrors]);
+    }
+    wasConfirming.current = confirmingDelete;
+  }, [confirmingDelete]);
+  useEffect(() => {
+    if (errors.length === 0) return;
+    const invalid = ref.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]:enabled',
+    );
+    (invalid ?? summary.current)?.focus();
+  }, [errors]);
   if (form === null) return null;
   return (
     <Dialog
       title={form.title}
       context="Portfolio editor"
       dismissible={!saving}
-      onClose={cancel}
+      onClose={confirmingDelete ? () => confirmDelete(false) : cancel}
     >
       <form
         ref={ref}
@@ -115,8 +139,13 @@ export function ContentEditor({
           void save();
         }}
       >
-        {hasErrors && (
-          <div role="alert" {...stylex.props(css.error)}>
+        {errors.length > 0 && (
+          <div
+            ref={summary}
+            tabIndex={-1}
+            role="alert"
+            {...stylex.props(css.error)}
+          >
             {errors.map((message) => (
               <p key={message}>{message}</p>
             ))}
@@ -124,11 +153,14 @@ export function ContentEditor({
         )}
         {confirmingDelete && (
           <section {...stylex.props(css.block)} aria-label="Confirm deletion">
-            <p>Delete this item? This cannot be undone.</p>
+            <p {...stylex.props(css.confirmation)}>
+              Delete “{form.deleteLabel}”? This cannot be undone.
+            </p>
             <div {...stylex.props(css.controls)}>
               <Button
                 variant="secondary"
                 disabled={saving}
+                data-action="keep"
                 onClick={() => confirmDelete(false)}
               >
                 Keep item
@@ -152,12 +184,16 @@ export function ContentEditor({
           {form.image !== null && (
             <section {...stylex.props(css.block)} aria-label="Image">
               <figure {...stylex.props(css.preview)}>
-                {form.image.url !== null && (
-                  <img
-                    {...stylex.props(css.image)}
-                    src={form.image.url}
-                    alt="Current image preview"
-                  />
+                {form.image.file ? (
+                  <LocalPreview file={form.image.file} />
+                ) : (
+                  form.image.url !== null && (
+                    <img
+                      {...stylex.props(css.image)}
+                      src={form.image.url}
+                      alt="Current image preview"
+                    />
+                  )
                 )}
                 <figcaption {...stylex.props(css.hint)}>
                   {form.image.required
@@ -165,6 +201,12 @@ export function ContentEditor({
                     : 'Optional image. Alt text is required when an image is chosen.'}
                 </figcaption>
               </figure>
+              {form.image.file && (
+                <span {...stylex.props(css.hint)}>
+                  Local preview. Publishing uploads this image before saving
+                  your changes.
+                </span>
+              )}
               <label {...stylex.props(css.hint)}>
                 Choose image
                 <input
@@ -178,7 +220,7 @@ export function ContentEditor({
                   disabled={saving || uploading || attributionLocked}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
-                    if (file !== undefined) void upload(file);
+                    if (file !== undefined) selectImage(file);
                     event.currentTarget.value = '';
                   }}
                 />
@@ -195,7 +237,7 @@ export function ContentEditor({
                   image before choosing another or changing its attribution.
                 </p>
               )}
-              {form.image.url !== null && (
+              {(form.image.file || form.image.url !== null) && (
                 <Button
                   variant="secondary"
                   disabled={saving || uploading}
@@ -283,6 +325,7 @@ export function ContentEditor({
               <Button
                 variant="danger"
                 disabled={saving || uploading}
+                data-action="delete"
                 onClick={() => confirmDelete(true)}
               >
                 Delete item

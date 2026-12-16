@@ -106,6 +106,8 @@ export function Dialog({
       aria-labelledby={id}
       {...stylex.props(css.dialog)}
       onCancel={(event) => {
+        // Cancelling a nested file picker also bubbles a cancel event.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (dismissible) onClose();
       }}
