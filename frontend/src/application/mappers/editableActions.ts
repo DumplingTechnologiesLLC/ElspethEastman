@@ -60,8 +60,10 @@ export function collectionActions(
                 beforeId: ids[index + 2] ?? null,
               });
             },
-      before: (sourceId) => {
-        void page.move({ collection, section, itemId: sourceId, beforeId: id });
+      drop: (sourceId, side) => {
+        const beforeId = side === 'before' ? id : (ids[index + 1] ?? null);
+        if (sourceId === id || sourceId === beforeId) return;
+        void page.move({ collection, section, itemId: sourceId, beforeId });
       },
     },
   };

@@ -5,7 +5,7 @@ export interface EditableActions {
   readonly order: EditableOrderActions | null;
   readonly feature: {
     readonly label: string;
-    readonly apply: () => void;
+    readonly apply: () => Promise<void>;
   } | null;
 }
 export interface EditableOrderActions {
@@ -13,5 +13,5 @@ export interface EditableOrderActions {
   readonly id: string;
   readonly up: (() => void) | null;
   readonly down: (() => void) | null;
-  readonly before: (sourceId: string) => void;
+  readonly drop: (sourceId: string, side: 'before' | 'after') => void;
 }

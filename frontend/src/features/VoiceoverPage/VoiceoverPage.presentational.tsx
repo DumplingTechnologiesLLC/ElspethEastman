@@ -27,6 +27,7 @@ const css = stylex.create({
   controls: { display: 'flex', flexWrap: 'wrap', gap: 8, paddingBlock: 12 },
   detail: { outline: 'none' },
   selectedLabel: {
+    overflowWrap: 'anywhere',
     display: { default: 'none', '@media (max-width: 760px)': 'block' },
     fontFamily: tokens.sans,
     fontSize: 10.2,

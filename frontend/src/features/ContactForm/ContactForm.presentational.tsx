@@ -25,17 +25,9 @@ const css = stylex.create({
     textTransform: 'uppercase',
     margin: 0,
   },
-  email: {
-    color: tokens.secondary,
-    fontSize: 11.2,
-    lineHeight: 1.45,
-    margin: 0,
-  },
-  link: { color: tokens.foreground, textDecoration: 'underline' },
   actions: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 9,
     gridColumn: '1 / -1',
     marginTop: 2,
   },
@@ -50,11 +42,16 @@ export function ContactForm({
   const ref = useRef<HTMLFormElement>(null);
   const focusOnValidation = useRef(false);
   useEffect(() => {
-    if (!focusOnValidation.current || !Object.values(errors).some(Boolean))
+    // Previous errors may still be visible while the next request is in flight.
+    if (
+      submitting ||
+      !focusOnValidation.current ||
+      !Object.values(errors).some(Boolean)
+    )
       return;
     focusOnValidation.current = false;
     ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [errors]);
+  }, [errors, submitting]);
   return (
     <form
       ref={ref}
@@ -104,15 +101,6 @@ export function ContactForm({
           {submitting ? 'Sending…' : 'Send message'}
           <img src={sendIcon} alt="" />
         </Button>
-        <p {...stylex.props(css.email)}>
-          Or email{' '}
-          <a
-            {...stylex.props(css.link)}
-            href="mailto:elspeth@elspetheastman.com"
-          >
-            elspeth@elspetheastman.com
-          </a>
-        </p>
       </div>
     </form>
   );

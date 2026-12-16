@@ -462,6 +462,20 @@ it('uses the complete practice input and canonical reorder and feature responses
   );
 });
 
+it('requests responsive variants for an opted-in upload', async () => {
+  const { request, repository } = fixture();
+  request.mockResolvedValueOnce({ status: 201, data: aMediaAssetDTO() });
+  await repository.upload({
+    file: new File(['image'], 'home.png'),
+    credit: '',
+    sourceUrl: '',
+    responsive: true,
+  });
+  const body = request.mock.lastCall![2];
+  if (!(body instanceof FormData)) throw new Error('Expected multipart data');
+  expect(body.get('responsive')).toBe('true');
+});
+
 it('sends uploaded binaries as multipart data and returns the verified asset', async () => {
   const { request, repository } = fixture();
   const file = new File(['image'], 'portrait.png', { type: 'image/png' });
@@ -485,6 +499,7 @@ it('sends uploaded binaries as multipart data and returns the verified asset', a
   expect(body.get('file')).toBeInstanceOf(File);
   expect(body.get('credit')).toBe('Photographer');
   expect(body.get('source_url')).toBe('https://example.invalid/source');
+  expect(body.has('responsive')).toBe(false);
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/media/assets/',
     'POST',

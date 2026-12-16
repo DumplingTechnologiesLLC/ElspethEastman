@@ -5,7 +5,7 @@
       "name": "desktop",
       "width": 1728,
       "documentWidth": 1728,
-      "height": 2038,
+      "height": 2036,
       "assets": [
         {
           "source": "inline SVG",
@@ -20,8 +20,8 @@
           "alt": "The Patrick Scott Patterson Project interview",
           "naturalWidth": 750,
           "naturalHeight": 750,
-          "renderedWidth": 1020.2811889648438,
-          "renderedHeight": 424.587158203125
+          "renderedWidth": 1038.375,
+          "renderedHeight": 430.03466796875
         },
         {
           "source": "/assets/press-health-De4AWubE.png",
@@ -61,7 +61,7 @@
       "name": "mobile",
       "width": 400,
       "documentWidth": 400,
-      "height": 3301,
+      "height": 3339,
       "assets": [
         {
           "source": "inline SVG",
@@ -76,8 +76,8 @@
           "alt": "The Patrick Scott Patterson Project interview",
           "naturalWidth": 750,
           "naturalHeight": 750,
-          "renderedWidth": 363.3699951171875,
-          "renderedHeight": 304.5
+          "renderedWidth": 369.81396484375,
+          "renderedHeight": 309.9000244140625
         },
         {
           "source": "/assets/press-health-De4AWubE.png",
@@ -117,7 +117,7 @@
       "name": "selected-desktop",
       "width": 1728,
       "documentWidth": 1728,
-      "height": 1059,
+      "height": 1063,
       "assets": [
         {
           "source": "inline SVG",
@@ -157,7 +157,7 @@
       "name": "selected-mobile",
       "width": 400,
       "documentWidth": 400,
-      "height": 1061,
+      "height": 1038,
       "assets": [
         {
           "source": "inline SVG",
@@ -190,6 +190,62 @@
           "naturalHeight": 15,
           "renderedWidth": 15,
           "renderedHeight": 15
+        }
+      ]
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "documentWidth": 768,
+      "height": 3081,
+      "assets": [
+        {
+          "source": "inline SVG",
+          "alt": "",
+          "naturalWidth": 15,
+          "naturalHeight": 15,
+          "renderedWidth": 15,
+          "renderedHeight": 15
+        },
+        {
+          "source": "/assets/press-podcast-D0Ke7G13.png",
+          "alt": "The Patrick Scott Patterson Project interview",
+          "naturalWidth": 750,
+          "naturalHeight": 750,
+          "renderedWidth": 460.29833984375,
+          "renderedHeight": 430.03466796875
+        },
+        {
+          "source": "/assets/press-health-De4AWubE.png",
+          "alt": "Elspeth in a UC Health feature",
+          "naturalWidth": 766,
+          "naturalHeight": 431,
+          "renderedWidth": 452.2776184082031,
+          "renderedHeight": 314.396240234375
+        },
+        {
+          "source": "/assets/press-geekenders-DKaGO3UO.png",
+          "alt": "The Geekenders podcast",
+          "naturalWidth": 900,
+          "naturalHeight": 900,
+          "renderedWidth": 452.2776184082031,
+          "renderedHeight": 314.396240234375
+        },
+        {
+          "source": "/assets/press-dignitas-C0-WSzKC.png",
+          "alt": "Tristana interview",
+          "naturalWidth": 900,
+          "naturalHeight": 506,
+          "renderedWidth": 452.2776184082031,
+          "renderedHeight": 314.396240234375
+        },
+        {
+          "source": "/assets/press-tubefilter-BDu1gwev.png",
+          "alt": "Gaming creators featured by Tubefilter",
+          "naturalWidth": 900,
+          "naturalHeight": 530,
+          "renderedWidth": 452.2776184082031,
+          "renderedHeight": 314.396484375
         }
       ]
     }

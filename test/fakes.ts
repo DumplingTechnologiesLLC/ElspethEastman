@@ -59,6 +59,7 @@ export function fixturePorts() {
     }),
   };
   const navigation: Navigation = {
+    setPendingEdit: vi.fn(),
     location: () => path,
     go: vi.fn((value) => {
       path = value;
@@ -95,6 +96,13 @@ export function fixturePorts() {
     pending,
     storageChanged: () => storageListener(),
     services: () =>
-      createServiceContainer({ http, tokens, identifiers, navigation, clock }),
+      createServiceContainer({
+        digestFile: (file) => file.text(),
+        http,
+        tokens,
+        identifiers,
+        navigation,
+        clock,
+      }),
   };
 }

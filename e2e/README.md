@@ -44,7 +44,9 @@ The Linux visual matrix captures 1728px desktop and 400px mobile public pages, s
 
 For an intentional visual change, generate with `pnpm test:e2e:docker --project=visual --update-snapshots`, inspect every changed image, and commit the reviewed files. Legacy API JSON lives in `snapshots/api.spec.ts/public-api.json`; endpoint cases compare it independently of the redesigned UI. The retired Projects page remains missing while its historical API/data stays available.
 
-Open reports with `pnpm test:e2e:report`. GitHub Actions retains `playwright-results-<event>` reports and attachments for 14 days.
+Open reports with `pnpm test:e2e:report`. GitHub Actions retains each suite's `playwright-results-<event>-<suite>` reports and attachments for 14 days.
+
+CI runs three jobs in parallel. Each has its own PostgreSQL service and disposable media directory. A single worker resets the fixtures between scenarios within that job. The Chromium job also runs mobile Chromium, visual comparisons and Storybook. Firefox includes the API checks. WebKit includes mobile WebKit. The required `Playwright` check passes only when every job succeeds. When adding a project to `playwright.config.ts`, assign it to one job in [the CI matrix](../.github/workflows/ci.yml).
 
 ## Isolation
 

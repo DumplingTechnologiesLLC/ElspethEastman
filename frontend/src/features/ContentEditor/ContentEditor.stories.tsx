@@ -4,9 +4,11 @@ import { EditorFieldKey as Key } from '../../domain/models/ContentEditor';
 import streamImage from '../../assets/design/stream.png';
 const noop = () => {};
 export const editorView = {
+  check: { paused: false, verification: undefined, retry: async () => {} },
   form: {
     title: 'Edit entry',
     canDelete: true,
+    deleteLabel: 'Collab @TheNormiesTV',
     fields: [
       {
         key: Key.Title,
@@ -29,7 +31,7 @@ export const editorView = {
         disabled: false,
       },
     ],
-    image: { url: streamImage, required: true, error: '' },
+    image: { file: undefined, url: streamImage, required: true, error: '' },
     rows: {
       title: 'Display metadata',
       canAdd: true,
@@ -68,7 +70,7 @@ export const editorView = {
   changeRow: noop,
   removeRow: noop,
   moveRow: noop,
-  upload: async () => {},
+  selectImage: noop,
   removeImage: noop,
   save: async () => {},
   confirmDelete: noop,
@@ -83,7 +85,9 @@ const meta = {
 export default meta;
 export const Default: StoryObj<typeof meta> = {};
 export const Saving: StoryObj<typeof meta> = { args: { saving: true } };
-export const Uploading: StoryObj<typeof meta> = { args: { uploading: true } };
+export const Uploading: StoryObj<typeof meta> = {
+  args: { uploading: true, saving: true },
+};
 export const Validation: StoryObj<typeof meta> = {
   args: { errors: ['Please check the highlighted fields.'] },
 };

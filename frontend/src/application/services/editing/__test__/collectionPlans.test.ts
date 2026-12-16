@@ -167,7 +167,11 @@ it.each(cases)(
     expect(create.draft.canDelete).toBe(false);
     expect(create.remove).toBeUndefined();
     await create.save(edit.draft);
-    expect(page[port].create).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(page[port].create).toHaveBeenCalledExactlyOnceWith(
+      dto.page.kind === 'streaming' && port === 'entries'
+        ? { ...entry, image: { ...image, caption: '' }, metadata: [] }
+        : expected,
+    );
     expect(
       plan({ type, id: '00000000-0000-4000-8000-0000000003e7' }),
     ).toBeNull();
@@ -207,6 +211,27 @@ it('keeps the revision of an open entry draft when the page receives newer data'
   expect(page.entries.update).toHaveBeenLastCalledWith(
     target.id,
     expect.objectContaining({ expectedRevision: 'updated-entry-revision' }),
+  );
+});
+
+it('accepts optional multiline cover text when creating and editing a release', async () => {
+  const { page, plan } = fixture(toPageContent(aMusicDTO()));
+  const id = aReleaseDTO().id;
+  const edit = plan({ type: PageCollection.Releases, id })!;
+  const create = plan({ type: PageCollection.Releases, id: null })!;
+  for (const { draft } of [create, edit]) {
+    expect(
+      draft.fields.find(({ key }) => key === Key.ArtworkTitle),
+    ).toMatchObject({
+      kind: 'textarea',
+      required: false,
+    });
+  }
+  const artworkTitle = 'Elspeth!\nThe Musical';
+  await edit.save(change(edit.draft, Key.ArtworkTitle, artworkTitle));
+  expect(page.releases.update).toHaveBeenCalledWith(
+    id,
+    expect.objectContaining({ artworkTitle }),
   );
 });
 
@@ -451,4 +476,69 @@ it('retains explicit submillisecond values supplied to the domain editor', async
     dto.entries[0]!.id,
     expect.objectContaining({ publishedAt: '2026-11-01T10:15:30.123456Z' }),
   );
+});
+
+it('hides stream captions and facts, preserving only the values that still belong to this entry and image', async () => {
+  const dto = aStreamingDTO();
+  const { page, plan } = fixture(toPageContent(dto));
+  const id = dto.entries[0]!.id;
+  const edit = plan({ type: PageCollection.ContentEntries, id })!;
+  const create = plan({ type: PageCollection.ContentEntries, id: null })!;
+  for (const { draft } of [edit, create]) {
+    expect(draft.rows).toBeNull();
+    expect(draft.fields.map((item) => item.key)).not.toContain(Key.Caption);
+  }
+  await edit.save(change(edit.draft, Key.Title, 'Updated title'));
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    id,
+    expect.objectContaining({
+      title: 'Updated title',
+      image,
+      metadata: entry.metadata,
+    }),
+  );
+  const replacement = { ...edit.draft.image!.asset!, id: 'replacement' };
+  await edit.save({
+    ...change(edit.draft, Key.AltText, 'New stream image'),
+    image: { asset: replacement, required: true },
+  });
+  expect(page.entries.update).toHaveBeenLastCalledWith(
+    id,
+    expect.objectContaining({
+      image: {
+        assetId: replacement.id,
+        altText: 'New stream image',
+        caption: '',
+      },
+      metadata: entry.metadata,
+    }),
+  );
+  await create.save(create.draft);
+  expect(page.entries.create).toHaveBeenLastCalledWith(
+    expect.objectContaining({ image: null, metadata: [] }),
+  );
+});
+
+it('requests responsive images for practice and both release editors', () => {
+  const { plan } = fixture(toPageContent(aMusicDTO()));
+  expect(plan({ type: 'practice' })?.responsiveImage).toBe(true);
+  for (const id of [null, aReleaseDTO().id]) {
+    expect(plan({ type: PageCollection.Releases, id })?.responsiveImage).toBe(
+      true,
+    );
+  }
+});
+
+it('requests responsive artwork when creating or editing a role, press item, or stream', () => {
+  for (const dto of [aVoiceoverDTO(), aPressDTO(), aStreamingDTO()]) {
+    const { plan } = fixture(toPageContent(dto));
+    for (const id of [null, '00000000-0000-4000-8000-000000000028']) {
+      expect(
+        plan({ type: PageCollection.ContentEntries, id })?.responsiveImage,
+      ).toBe(true);
+    }
+    expect(
+      plan({ type: PageCollection.ContentEntries, id: 'missing' }),
+    ).toBeNull();
+  }
 });

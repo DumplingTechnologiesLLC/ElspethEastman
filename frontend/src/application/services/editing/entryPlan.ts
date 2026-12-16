@@ -1,3 +1,4 @@
+import type { ContentDraft } from '../../../domain/models/ContentEditor';
 import { EditorFieldKey as Key } from '../../../domain/models/ContentEditor';
 import { PageKind } from '../../../domain/models/Page';
 import type { PageContent } from '../../../domain/models/PageContent';
@@ -45,9 +46,17 @@ export function entryPlan(
   const voice = content.kind === PageKind.Voiceover,
     press = content.kind === PageKind.Press;
   const rows = voice ? content.roles : content.entries;
-  const originalPublication =
-    rows.find((row) => row.id === id)?.publishedAt ?? null;
-  return collectionPlan(
+  const streaming = content.kind === PageKind.Streaming;
+  const original = rows.find((row) => row.id === id);
+  const originalPublication = original?.publishedAt ?? null;
+  // Streams never display captions. Keep an existing one only on its own asset.
+  function entryImage(draft: ContentDraft) {
+    const image = imageInput(draft);
+    if (streaming && image && original?.image?.asset.id === image.assetId)
+      return { ...image, caption: original.image.caption };
+    return image;
+  }
+  const plan = collectionPlan(
     page.entries,
     rows,
     id,
@@ -67,7 +76,9 @@ export function entryPlan(
             row?.description ?? '',
             'textarea',
           ),
-          ...imageFields(row?.image ?? null),
+          ...imageFields(row?.image ?? null).filter(
+            (item) => !streaming || item.key !== Key.Caption,
+          ),
           ...actionFields(row?.action ?? null, !voice),
           ...(voice
             ? []
@@ -98,30 +109,35 @@ export function entryPlan(
         asset: row?.image?.asset ?? null,
         required: voice || press || (row?.isFeatured ?? false),
       },
-      rows: {
-        title: 'Display metadata',
-        max: Number.POSITIVE_INFINITY,
-        requiredKeys: press ? ['outlet'] : [],
-        items:
-          row?.metadata ??
-          (press ? [{ key: 'outlet', label: 'Outlet', value: '' }] : []),
-      },
+      rows: streaming
+        ? null
+        : {
+            title: 'Display metadata',
+            max: Number.POSITIVE_INFINITY,
+            requiredKeys: press ? ['outlet'] : [],
+            items:
+              row?.metadata ??
+              (press ? [{ key: 'outlet', label: 'Outlet', value: '' }] : []),
+          },
     }),
     (draft) => ({
       title: value(draft, Key.Title),
       eyebrow: value(draft, Key.Eyebrow),
       description: value(draft, Key.Description),
-      image: imageInput(draft),
+      image: entryImage(draft),
       action: actionInput(draft),
       category: voice ? null : value(draft, Key.Category) || null,
       publishedAt: press
         ? publicationInput(value(draft, Key.PublishedAt), originalPublication)
         : null,
-      metadata: draft.rows!.items.map(({ key, label, value: text }) => ({
-        key,
-        label,
-        value: text,
-      })),
+      metadata: (draft.rows?.items ?? original?.metadata ?? []).map(
+        ({ key, label, value: text }) => ({
+          key,
+          label,
+          value: text,
+        }),
+      ),
     }),
   );
+  return plan === null ? null : { ...plan, responsiveImage: true };
 }

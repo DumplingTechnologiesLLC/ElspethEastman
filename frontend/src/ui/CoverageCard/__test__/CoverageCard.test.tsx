@@ -6,6 +6,8 @@ it('supports pointer and keyboard emphasis while keeping selection on the canoni
   const open = vi.fn();
   const view = render(<CoverageCard entry={pressHeroView} onOpen={open} />);
   const article = screen.getByRole('article');
+  expect(screen.getByText(pressHeroView.category)).toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAttribute('loading', 'lazy');
   const button = screen.getByRole('button', {
     name: 'Open ' + pressHeroView.title,
   });
@@ -25,6 +27,4 @@ it('supports pointer and keyboard emphasis while keeping selection on the canoni
   expect(screen.getByText('Read')).toBeInTheDocument();
   expect(screen.queryByRole('img')).toBeNull();
   expect(screen.getByText('Featured')).toBeInTheDocument();
-  view.rerender(<CoverageCard entry={pressHeroView} featured onOpen={open} />);
-  expect(screen.getByText(pressHeroView.description)).toBeInTheDocument();
 });

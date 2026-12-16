@@ -21,9 +21,11 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
       .fn<typeof fetch>()
       .mockImplementation(async (path, init) => {
         if (path === '/api/v2/session/')
-          return Response.json({
-            isAuthenticated: Boolean(ports.tokens.read()),
-          });
+          return Response.json(
+            ports.tokens.read()
+              ? { isAuthenticated: true, editorId: 'editor' }
+              : { isAuthenticated: false },
+          );
         if (path === '/api/v2/session/logout/') return Response.json({});
         if (path === '/api/v2/session/login/')
           return Response.json({ token: 'new-token' });
@@ -54,6 +56,11 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
     ports.http.request = http.request.bind(http);
     const services = ports.services();
     const stop = services.session.start();
+    const verified = () =>
+      vi.waitFor(() =>
+        expect(services.session.getSnapshot().verification).toBe('verified'),
+      );
+    await verified();
     const page = services.page(homeId);
     if (operation === 'save') await page.load();
     const upload = () =>
@@ -95,6 +102,7 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
     services.session.change('username', 'Editor');
     services.session.change('password', 'Password');
     await services.session.login();
+    await verified();
     expect(services.session.getSnapshot().authenticated).toBe(true);
     expect(ports.tokens.read()).toBe('new-token');
     const shared =

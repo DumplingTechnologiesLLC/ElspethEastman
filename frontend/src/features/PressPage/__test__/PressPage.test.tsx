@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { PressPage } from '../PressPage.presentational';
 import {
   pressPageView,
@@ -66,6 +66,46 @@ it('opens canonical coverage, restores the originating card, and retains safe ap
   pressPageView.open();
   pressPageView.close();
   void pressPageView.retry();
+});
+
+it('shows the same category on the banner, in detail and on the surviving card after demotion', () => {
+  const record = { ...pressHeroView, category: 'Career retrospective' };
+  const other = { ...pressPageView.entries[0]!, title: record.title };
+  const props = {
+    ...pressPageView,
+    featured: record,
+    entries: [other, record],
+  };
+  const view = render(<PressPage {...props} />);
+  const [banner] = screen.getAllByRole('article');
+  expect(within(banner!).getByText(record.category)).toBeInTheDocument();
+  expect(within(banner!).getByText(record.description)).toBeInTheDocument();
+  expect(within(banner!).getByRole('img')).toHaveAttribute('loading', 'eager');
+  fireEvent.click(within(banner!).getByRole('button'));
+  view.rerender(<PressPage {...props} selected={record} />);
+  expect(screen.getByText('Category')).toBeInTheDocument();
+  expect(screen.getByText(record.category)).toBeInTheDocument();
+  view.rerender(<PressPage {...props} featured={null} selected={record} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Close detail' }));
+  view.rerender(<PressPage {...props} featured={null} />);
+  const card = screen.getByText(record.category).closest('article')!;
+  expect(within(card).getByRole('button')).toHaveFocus();
+  expect(
+    screen.getAllByRole('button', { name: 'Open ' + record.title })[1],
+  ).toHaveFocus();
+});
+
+it('omits absent categories on the banner and in detail', () => {
+  const record = { ...pressHeroView, category: null };
+  const props = { ...pressPageView, featured: record };
+  const view = render(<PressPage {...props} />);
+  expect(
+    within(screen.getAllByRole('article')[0]!).queryByText(
+      pressHeroView.category,
+    ),
+  ).toBeNull();
+  view.rerender(<PressPage {...props} selected={record} />);
+  expect(screen.queryByText('Category')).toBeNull();
 });
 
 it('restores deleted coverage focus after modal closure', async () => {

@@ -1,3 +1,4 @@
+import { isCmsPath } from './cmsReturnTo';
 import { PageKind } from '../../domain/models/Page';
 import type { Page } from '../../domain/models/Page';
 import type { PageRoute } from '../../domain/models/PageRoute';
@@ -33,7 +34,7 @@ export function resolvePageRoute(
   const url = new URL(path, origin);
   const pathname = url.pathname.replace(/\/$/, '');
   if (pathname === '/login') return { type: 'login' };
-  const editor = pathname === '/cms' || pathname.startsWith('/cms/');
+  const editor = isCmsPath(pathname);
   const slug = (editor ? pathname.slice(4) : pathname).replace(/^\//, '');
   const page = pages.find((candidate) => candidate.slug === slug);
   if (!page) return { type: 'missing', editor };

@@ -1,6 +1,6 @@
 # Development and deployment
 
-Develop on a feature branch and open its pull request against `development`. GitHub runs the frontend tests and production build, then checks Django against PostgreSQL, applies migrations twice, and runs backend regression tests. Playwright exercises the compiled application against a separate PostgreSQL test database, including browser workflows and committed visual/API baselines. `Frontend`, `Backend`, and `Playwright` must pass before integration. The checks use test-only credentials and no Heroku secrets.
+Develop on a feature branch and open its pull request against `development`. GitHub runs the frontend tests and production build, then checks Django against PostgreSQL, applies migrations twice, and runs backend regression tests. Playwright exercises the compiled application against a separate PostgreSQL test database, including browser workflows and committed visual/API baselines. `Frontend`, `Backend`, and `Playwright` must pass before integration. The checks use test-only credentials and no Heroku secrets. CI tests the merge result once per pull request update. A push to `development` also tests the exact commit used by staging.
 
 Heroku creates a disposable Review App for the pull request after CI succeeds. Its database is provisioned separately, the existing data migrations provide sample content, and email goes to the console backend. Review Apps expire after one day of inactivity. Treat the URL as temporary and use example data when testing.
 
@@ -24,6 +24,12 @@ The Node buildpack runs before Python. The Node buildpack installs the root pnpm
 The `release` process runs `python manage.py migrate --noinput` on each release, including subsequent Review App updates. Keep migrations compatible with the previous application version. Data initialization must preserve content already edited through the CMS.
 
 Staging and Review Apps set `DEPLOYMENT_ENV` and `EMAIL_BACKEND`. Configuration rejects a live email backend in those environments, including when `DEBUG=False`. Staging has its own database and no Mailgun key. Future uploaded media must also use separate non-production storage.
+
+The public contact form uses shared database quotas. `CONTACT_SUBMISSIONS_PER_CLIENT_HOUR` defaults to 3, `CONTACT_SUBMISSIONS_PER_DAY` to 20 sitewide per 24 hours, and `CONTACT_SUBMISSIONS_PER_30_DAYS` to 100 sitewide per 30 days. These positive integer settings use rolling windows and count each admitted submission, including delivery failures. The per-client quota uses the Heroku router's observed peer in Heroku deployments and the socket peer elsewhere. Each IPv6 `/64` shares a quota. Expired quota records are pruned on the next submission.
+
+The contact endpoint accepts request bodies up to 64 KiB and messages up to 4,000 characters. When a quota fills, the endpoint returns `429` with a `Retry-After` header in seconds.
+
+The inline form sends a UUIDv4 `Idempotency-Key` per message. Both contact routes share the receipt for 30 days. A retry with the same validated fields checks the original delivery without spending another quota slot or sending again. A sent message returns `200`, an unconfirmed delivery returns `202`, and changed content under the same key returns `409`. Older clients may omit the header. Check the contact and provider records before manually resending an unconfirmed message.
 
 ## Validate a deployed revision
 

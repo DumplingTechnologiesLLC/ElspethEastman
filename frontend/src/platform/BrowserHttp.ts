@@ -66,7 +66,7 @@ export class BrowserHttp implements Http {
           : {
               method,
               cache: 'no-cache',
-              ...(responseType === 'content'
+              ...(responseType === 'content' || path === '/api/v2/session/'
                 ? { signal: AbortSignal.timeout(multipart ? 60_000 : 15_000) }
                 : {}),
               headers,

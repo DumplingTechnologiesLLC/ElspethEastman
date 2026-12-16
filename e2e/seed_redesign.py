@@ -66,7 +66,7 @@ def seed_redesign():
         description="Written, composed, and produced by Elspeth, with JonSandman as guest writer.", asset=assets["rib"],
         alt_text="Amber rib artwork", artwork_title="Miss You Again", action_label="Listen", action_url="https://example.invalid/single", sort_order=3)
     for order, (title, eyebrow, category) in enumerate((
-        ("Collab with @TheNormiesTV", "Latest stream · Collaboration", "Collaboration"),
+        ("Collab with @TheNormiesTV", "Creator collaboration", "Collaboration"),
         ("gonna find what was tryna eat me today", "Subnautica 2", "Recent stream"),
         ("Meccha Chameleon with pals", "Meccha Chameleon", "Recent stream"),
         ("Hookworm Sally", "Wayward RP · Red Dead Redemption II", "Roleplay"),

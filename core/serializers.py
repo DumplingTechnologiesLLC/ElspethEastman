@@ -7,24 +7,6 @@ from core.models import (
 )
 
 
-class ExperienceCreationSerializer(serializers.ModelSerializer):
-    id = serializers.UUIDField(source="public_id", read_only=True)
-
-    class Meta:
-        model = Experience
-        fields = (
-            'id',
-            'year',
-            'credit',
-            'link',
-            'category',
-            'tba'
-        )
-
-    # def clean_year(self, value):
-    #     if not isinstance(value, int) and
-
-
 class ExperienceSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(source="public_id", read_only=True)
 
@@ -88,6 +70,7 @@ class ContactSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Contact
+        extra_kwargs = {'message': {'max_length': 4000}}
         fields = (
             'id',
             'name',
@@ -95,18 +78,13 @@ class ContactSerializer(serializers.ModelSerializer):
             'message'
         )
 
+    def validate_name(self, name):
+        if '\r' in name or '\n' in name:
+            raise serializers.ValidationError('Enter your name on a single line.')
+        return name
+
 
 class SkillsSerializer(serializers.ModelSerializer):
-
-    def validate(self, data):
-        if data.get('game_development', None) is None or data['game_development'] == '':
-            raise serializers.ValidationError(
-                "Game Development cannot be blank.")
-        if data.get('streaming', None) is None or data['streaming'] == '':
-            raise serializers.ValidationError("Streaming cannot be blank.")
-        if data.get('voice_acting', None) is None or data['voice_acting'] == '':
-            raise serializers.ValidationError("Voice Acting cannot be blank.")
-        return data
 
     class Meta:
         model = Skills

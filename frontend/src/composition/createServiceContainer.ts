@@ -6,6 +6,7 @@ import { SiteService } from '../application/services/SiteService';
 import { HttpContentRepository } from '../platform/HttpContentRepository';
 import { PageService } from '../application/services/PageService';
 import { MediaService } from '../application/services/MediaService';
+import { DraftRecoveryService } from '../application/services/DraftRecoveryService';
 import { ContentEditorService } from '../application/services/ContentEditorService';
 import { planForPage } from '../application/services/editing/planForPage';
 import type { ContentEditorController } from '../domain/ports/ContentEditorController';
@@ -14,6 +15,8 @@ import type { PageController } from '../domain/ports/PageController';
 import type { ServiceContainer } from './ServiceContainer';
 import type { ServiceDependencies } from './ServiceDependencies';
 export function createServiceContainer({
+  draftStorage,
+  digestFile,
   maxUploadBytes,
   http,
   tokens,
@@ -23,12 +26,14 @@ export function createServiceContainer({
 }: ServiceDependencies): ServiceContainer {
   const notifications = new UIAlertService(clock);
   const api = new ApiService(http, notifications);
+  const recovery = new DraftRecoveryService(draftStorage);
   const session = new SessionService(
     http,
     tokens,
     navigation,
     notifications,
     clock,
+    recovery,
   );
   const repository = new HttpContentRepository(http);
   const site = new SiteService(
@@ -43,6 +48,7 @@ export function createServiceContainer({
     repository,
     notifications,
     session,
+    digestFile,
     maxUploadBytes,
   );
   const pageFor = (pageId: PageId): PageController => {
@@ -56,23 +62,35 @@ export function createServiceContainer({
   return {
     notifications,
     session,
+    recovery,
     site,
     media,
     page: pageFor,
     editor: (pageId) => {
       let editor = editors.get(pageId);
       if (editor === undefined) {
-        editor = new ContentEditorService(
+        const service = new ContentEditorService(
           (target) => planForPage(pageFor(pageId), target, identifiers),
           media,
           notifications,
           identifiers,
         );
+        service.subscribe(() => {
+          const pending = service.pendingEdit;
+          navigation.setPendingEdit(pending);
+          if (pending !== 'saving')
+            recovery.record(
+              pending && session.getSnapshot().authenticated
+                ? service.getSnapshot().draft
+                : null,
+            );
+        });
+        editor = service;
         editors.set(pageId, editor);
       }
       return editor;
     },
-    contact: new ContactService(api, notifications),
+    contact: new ContactService(api, notifications, identifiers),
     dispose: () => notifications.dispose(),
   };
 }

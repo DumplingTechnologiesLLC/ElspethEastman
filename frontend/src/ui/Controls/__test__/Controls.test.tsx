@@ -41,6 +41,29 @@ it('renders real buttons and safe external/internal links with intrinsic asset d
   );
 });
 
+it('syncs external date changes without rewriting the native value during editing', () => {
+  const change = vi.fn();
+  const field = (value: string) => (
+    <Field
+      label="Published"
+      kind="datetime-local"
+      value={value}
+      onChange={change}
+    />
+  );
+  const view = render(field('2026-04-04T12:00'));
+  const input = screen.getByLabelText<HTMLInputElement>('Published');
+  expect(input).toHaveValue('2026-04-04T12:00');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(change).toHaveBeenCalledWith('');
+  const write = vi.spyOn(input, 'value', 'set');
+  view.rerender(field(''));
+  expect(write).not.toHaveBeenCalled();
+  expect(input).not.toHaveAttribute('value');
+  view.rerender(field('2026-06-12T15:30'));
+  expect(input).toHaveValue('2026-06-12T15:30');
+});
+
 it('labels inputs and delegates all control kinds without owning form state', () => {
   const change = vi.fn();
   const view = render(<Field label="Title" value="" onChange={change} />);

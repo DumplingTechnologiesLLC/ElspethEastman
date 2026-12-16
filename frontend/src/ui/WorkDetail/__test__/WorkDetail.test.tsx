@@ -31,3 +31,17 @@ it('renders canonical metadata, contextual imagery, optional publication/action,
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
   meta.args.onClose();
 });
+
+it('uses smaller artwork when available and keeps an original-only fallback', () => {
+  const view = render(<WorkDetail entry={tristanaView} onClose={() => {}} />);
+  const image = screen.getByRole('img', { name: tristanaView.image!.altText });
+  expect(image).not.toHaveAttribute('srcset');
+  expect(image).toHaveAttribute('src', tristanaView.image!.url);
+  const responsive = {
+    ...tristanaView,
+    image: { ...tristanaView.image!, srcSet: '/small.webp 480w' },
+  };
+  view.rerender(<WorkDetail entry={responsive} onClose={() => {}} />);
+  expect(image).toHaveAttribute('srcset', '/small.webp 480w');
+  expect(image).toHaveAttribute('sizes', '(max-width: 760px) 100vw, 65vw');
+});
