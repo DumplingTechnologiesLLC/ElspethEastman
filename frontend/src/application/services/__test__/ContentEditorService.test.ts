@@ -63,6 +63,18 @@ function fixture(
     media,
   };
 }
+it('passes the responsive image preference to the upload', async () => {
+  const { service, upload, planFor, save } = fixture();
+  planFor.mockReturnValue({ draft: rich, save, responsiveImage: true });
+  service.open({ type: 'image', key: 'hero' });
+  service.selectImage(file);
+  service.change(Key.AltText, 'Home portrait');
+  await service.save();
+  expect(upload).toHaveBeenCalledWith(
+    expect.objectContaining({ file, responsive: true }),
+  );
+});
+
 const rich = {
   ...emptyDraft(
     'Edit',

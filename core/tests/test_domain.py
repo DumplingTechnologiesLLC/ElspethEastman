@@ -142,6 +142,26 @@ class ApiContractTests(TestCase):
         self.assertFalse(self.send('post', '/api/session/').json()['isAuthenticated'])
         self.assertEqual(self.send('post', '/api/session/logout/').status_code, 400)
 
+    def test_draft_owner_is_stable_across_logins_and_scoped_to_the_verified_editor(self):
+        path = '/api/v2/session/'
+        first = self.send('post', path).json()['editorId']
+        self.assertRegex(first, r'^[0-9a-f]{64}$')
+        self.assertNotIn('editorId', self.send('post', '/api/session/').json())
+        self.send('post', '/api/v2/session/logout/')
+        self.assertEqual(self.send('post', path).json(), {'isAuthenticated': False})
+
+        def login(username):
+            response = self.client.post('/api/v2/session/login/', {
+                'username': username, 'password': 'unit-password',
+            })
+            token = response.json()['token']
+            self.assertNotEqual(token, self.token)
+            return self.client.post(path, HTTP_AUTHORIZATION=f'Token {token}').json()['editorId']
+
+        self.assertEqual(login('unit-editor'), first)
+        get_user_model().objects.create_user('another-editor', password='unit-password')
+        self.assertNotEqual(login('another-editor'), first)
+
     def test_v2_session_and_contact_preserve_their_public_write_boundary(self):
         self.assertEqual(self.client.get('/api/v2/session/').status_code, 200)
         self.assertTrue(self.send('post', '/api/v2/session/').json()['isAuthenticated'])

@@ -216,7 +216,7 @@ describe('sessions', () => {
     const ports = fixturePorts();
     ports.tokens.write('abc');
     vi.mocked(ports.http.request).mockResolvedValue(
-      reply({ isAuthenticated: true }),
+      reply({ isAuthenticated: true, editorId: 'editor' }),
     );
     const service = new SessionService(
       ports.http,
@@ -240,6 +240,7 @@ describe('sessions', () => {
   it('expires browser credentials after explicit rejection without revoking the server token', async () => {
     const ports = fixturePorts();
     ports.tokens.write('abc');
+    ports.navigation.go('/cms');
     vi.mocked(ports.http.request).mockResolvedValue(reply(null, 401));
     const notifications = fakeNotifications();
     const service = new SessionService(

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from rest_framework import viewsets, status, mixins
 from rest_framework.exceptions import MethodNotAllowed
@@ -431,10 +432,16 @@ def logout_view(request):
 
 
 @ensure_csrf_cookie
-def session_view(request):
+def session_view(request, *, include_editor=False):
     token = retrieve_request_db_token(request)
     if token is None:
         return JsonResponse({'isAuthenticated': False})
     token.created = timezone.now()
     token.save()
-    return JsonResponse({'isAuthenticated': True})
+    response = {'isAuthenticated': True}
+    if include_editor:
+        # Stable across token rotation, without exposing a database ID or credential.
+        response['editorId'] = salted_hmac(
+            'portfolio.draft-owner', str(token.user_id), algorithm='sha256',
+        ).hexdigest()
+    return JsonResponse(response)

@@ -1,7 +1,14 @@
 /* oxlint-disable no-await-in-loop -- These interactions share one browser and depend on its preceding state. */
 import { copyFile, unlink } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
-import { it, expect, login, aggregate, actionResponse } from './fixtures.ts';
+import {
+  it,
+  expect,
+  login,
+  aggregate,
+  actionResponse,
+  stablePage,
+} from './fixtures.ts';
 const cases = [
   {
     kind: 'voiceover',
@@ -202,7 +209,7 @@ it.each(cases)((item) =>
     );
   }),
 );
-async function renameVoiceoverInAnotherTab(page: Page) {
+async function renameVoiceoverInAnotherTab(page: Page, slug = 'characters') {
   const other = await page.context().newPage();
   try {
     await login(other, false, '/cms/voiceover');
@@ -211,18 +218,51 @@ async function renameVoiceoverInAnotherTab(page: Page) {
       .getByRole('button', { name: 'Page settings', exact: true })
       .click();
     const dialog = other.getByRole('dialog');
-    await fill(dialog, { 'URL slug': 'characters' });
+    await fill(dialog, { 'URL slug': slug });
     await publish(
       other,
       dialog,
       'PATCH',
       '/api/v2/pages/' + descriptor.id + '/',
     );
-    await expect(other).toHaveURL('/cms/characters');
+    await expect(other).toHaveURL('/cms/' + slug);
   } finally {
     await other.close();
   }
 }
+
+it('corrects cached navigation and public links when a fresh read discovers a rename', async ({
+  page,
+  request,
+}) => {
+  await login(page, false, '/cms/music');
+  await renameVoiceoverInAnotherTab(page);
+  const link = page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Voiceover', exact: true });
+  await link.click();
+  await expect(page).toHaveURL('/cms/characters');
+  await expect(link).toHaveAttribute('href', '/cms/characters');
+  const toggle = page.getByRole('link', {
+    name: 'View public page',
+    exact: true,
+  });
+  await expect(toggle).toHaveAttribute('href', '/characters');
+  expect((await request.get('/characters')).status()).toBe(200);
+  await page.goBack();
+  await expect(page).toHaveURL('/cms/music');
+});
+
+it('allows anonymous visitors to open a published slug beginning with cms', async ({
+  page,
+}) => {
+  await renameVoiceoverInAnotherTab(page, 'cms-credits');
+  await page.goto('/cms-credits');
+  await expect(
+    page.getByRole('button', { name: 'Open Tristana' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL('/cms-credits');
+});
 
 it('keeps the Press editor when it reuses a slug freed in another tab', async ({
   page,
@@ -369,6 +409,84 @@ it('reconciles promotion and complete ordering without refetching, then closes d
       : 0,
   ).toBeNull();
 });
+it('publishes responsive Music images and keeps long titles and credits readable', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/music');
+  const music = await aggregate(page, 'music');
+  if (!('releases' in music)) throw new Error('Expected music releases');
+  const release = music.releases[0]!;
+  const dialog = page.getByRole('dialog');
+  const replaceImage = async (alt: string) => {
+    await dialog
+      .getByLabel('Choose image')
+      .setInputFiles('portfolio/static/portfolio/v1/tristana.jpg');
+    await dialog.getByLabel('Image alt text').fill(alt);
+  };
+  await page
+    .getByRole('button', { name: 'Edit current practice', exact: true })
+    .click();
+  await fill(dialog, { Title: 'Composition', 'Row 1 value': 'Rachmaninoff' });
+  await replaceImage('Practice image');
+  await publish(page, dialog, 'PATCH', '/api/v2/music/features/');
+
+  const artwork =
+    'Crypt of the NecroDancer\nAmplified Original Soundtrack\n(Anniversary Edition)\nVolume I\nPiano\nStrings\nVocals\nBonus tracks\nLive';
+  const credits = 'Piano by Elspeth\nVocals by Elspeth';
+  await page
+    .getByRole('button', { name: 'Edit ' + release.title, exact: true })
+    .click();
+  await fill(dialog, { 'Artwork title': artwork, Description: credits });
+  await replaceImage('Album cover');
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/music/releases/' + release.id + '/',
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/music');
+  await stablePage(page);
+  for (const name of ['Practice image', 'Album cover']) {
+    const image = page.getByRole('img', { name, exact: true });
+    expect(
+      await image.evaluate((img: HTMLImageElement) => img.currentSrc),
+    ).toMatch(/\.webp$/);
+  }
+  const practice = page.getByRole('heading', {
+    name: 'Composition',
+    exact: true,
+  });
+  const cover = page.locator('#releases article figure p').first();
+  const description = page.locator('#releases article h3 + p').first();
+  expect(await cover.innerText()).toBe(artwork);
+  expect(await description.innerText()).toBe(credits);
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(practice).toBeVisible();
+    expect(
+      await practice.evaluate(
+        (title) => title.scrollWidth <= title.clientWidth + 1,
+      ),
+    ).toBe(true);
+    expect(
+      await cover.evaluate((title) => {
+        const bounds = title.getBoundingClientRect();
+        const image = title
+          .closest('figure')!
+          .querySelector('img')!
+          .getBoundingClientRect();
+        return (
+          title.scrollWidth <= title.clientWidth + 1 &&
+          bounds.top >= image.top &&
+          bounds.bottom <= image.bottom
+        );
+      }),
+    ).toBe(true);
+  }
+});
+
 it('edits the music singleton without changing release membership', async ({
   page,
 }) => {
@@ -484,6 +602,7 @@ it('edits shared copy, labels, facts, and fixed image uses through isolated form
     .getByRole('button', { name: 'Edit hero image', exact: true })
     .click();
   dialog = page.getByRole('dialog');
+  await chooseImage(dialog, 'tristana');
   await fill(dialog, {
     'Image alt text': 'Updated portrait alt',
     'Image caption': 'Portrait caption',
@@ -492,6 +611,9 @@ it('edits shared copy, labels, facts, and fixed image uses through isolated form
   await expect(
     page.getByRole('img', { name: 'Updated portrait alt' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Updated portrait alt' }),
+  ).toHaveAttribute('srcset', /\.webp 480w, .*\.webp 800w/);
   await page.goto('/cms/bio');
   await page.getByRole('button', { name: 'Add fact', exact: true }).click();
   dialog = page.getByRole('dialog');
@@ -680,6 +802,7 @@ it('protects an open portrait draft and refreshes the image on CMS re-entry', as
       (slot) => slot.key === 'portrait',
     )!.image;
   const latest = await portrait();
+  expect(latest.asset.sources?.[0]?.width).toBe(480);
   await actionResponse(
     page,
     'PATCH',
@@ -708,6 +831,15 @@ it('protects an open portrait draft and refreshes the image on CMS re-entry', as
     caption: credit,
     alt_text: alt,
   });
+  await page.goto('/bio');
+  await stablePage(page);
+  const image = page.getByRole('img', { name: alt });
+  await expect(image).toHaveAttribute('srcset', /480w/);
+  const selected = await image.evaluate(
+    (element: HTMLImageElement) => new URL(element.currentSrc).pathname,
+  );
+  expect(latest.asset.sources?.map((source) => source.url)).toContain(selected);
+  expect(selected).not.toEqual(latest.asset.url);
 });
 
 it('rejects corrupt media without replacing the current image, then associates a verified upload', async ({
@@ -746,9 +878,24 @@ it('rejects corrupt media without replacing the current image, then associates a
     '/api/v2/content/entries/' + entry!.id + '/',
   );
   const after = await aggregate(page, 'voiceover');
-  expect('roles' in after ? after.roles[0]!.image!.asset.id : 0).not.toBe(
-    entry!.image!.asset.id,
+  const asset = 'roles' in after ? after.roles[0]!.image!.asset : null;
+  expect(asset!.id).not.toBe(entry!.image!.asset.id);
+  expect(asset!.sources?.[0]?.width).toBe(480);
+  // Measure the public page separately from the CMS preview.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const requests: string[] = [];
+  page.on('request', (request) =>
+    requests.push(new URL(request.url()).pathname),
   );
+  await page.goto('/voiceover');
+  const image = page.getByRole('img', { name: 'New Tristana artwork' });
+  await image.scrollIntoViewIfNeeded();
+  await image.evaluate((node) => (node as HTMLImageElement).decode());
+  const selected = await image.evaluate(
+    (node) => new URL((node as HTMLImageElement).currentSrc).pathname,
+  );
+  expect(selected).toBe(new URL(asset!.sources![0]!.url, page.url()).pathname);
+  expect(requests).not.toContain(new URL(asset!.url, page.url()).pathname);
 });
 
 it('allows native date navigation and distinguishes a partial publication date from a deliberate clear', async ({
@@ -918,6 +1065,33 @@ it('preserves a new feature when a stale tab confirms deletion', async ({
   await other.close();
 });
 
+it('reads the complete release order when a saved edit comes back in a different position', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/music');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  const initial = await aggregate(page, 'music');
+  if (!('releases' in initial)) throw new Error('Expected music releases');
+  const [a, b, c, d, ...rest] = initial.releases;
+  await page
+    .getByRole('button', { name: 'Edit ' + b!.title, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { Title: 'Edited release' });
+  await moveUp(other, b!.title, 200);
+  await publish(page, dialog, 'PATCH', '/api/v2/music/releases/' + b!.id + '/');
+  await expect(
+    page.getByRole('button', { name: 'Move Edited release up', exact: true }),
+  ).toBeDisabled();
+  await moveUp(page, d!.title, 200);
+  const saved = await aggregate(page, 'music');
+  expect('releases' in saved && saved.releases.map((row) => row.id)).toEqual(
+    [b, a, d, c, ...rest].map((row) => row!.id),
+  );
+});
+
 it('preserves an earlier move when a second tab submits a stale list', async ({
   page,
   context,
@@ -1044,7 +1218,10 @@ it.each([
       await login(other, false, path);
       for (const tab of [page, other])
         await tab
-          .getByRole('button', { name: item.control, exact: true })
+          .getByRole('button', {
+            name: item.control,
+            exact: item.control === 'Page settings',
+          })
           .first()
           .click();
       const stale = page.getByRole('dialog');
@@ -1063,10 +1240,23 @@ it.each([
       if (item.fresh.test('URL slug')) {
         await expect(other).toHaveURL('/cms/' + item.value);
         expect((await page.request.get('/' + item.value)).status()).toBe(200);
+        await expect(page).toHaveURL('/cms/' + item.value);
+        page.once('dialog', (dialog) => dialog.accept());
+        expect((await page.reload())?.status()).toBe(200);
+        await expect(
+          page.getByRole('button', { name: 'Edit Tristana', exact: true }),
+        ).toBeVisible();
+        await page.getByText('Recover draft text from this tab').click();
+        await expect(
+          page.getByRole('textbox', { name: 'Recovered draft text' }),
+        ).toHaveValue(/draft-from-the-first-tab/);
       }
       await other.reload();
       await other
-        .getByRole('button', { name: item.control, exact: true })
+        .getByRole('button', {
+          name: item.control,
+          exact: item.control === 'Page settings',
+        })
         .first()
         .click();
       await expect(
@@ -1076,6 +1266,45 @@ it.each([
     },
   ),
 );
+
+it('keeps a conflicting draft on its original page when another page takes the old URL', async ({
+  page,
+  context,
+}) => {
+  const voice = await aggregate(page, 'voiceover');
+  if (!('roles' in voice)) throw new Error('Expected voiceover roles');
+  const suffix = '?role=' + voice.roles[0]!.id + '#roles';
+  await login(page, false, '/cms/voiceover' + suffix);
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const draft = page.getByRole('dialog');
+  await fill(draft, { 'URL slug': 'my-roles' });
+  await renameVoiceoverInAnotherTab(page);
+  const other = await context.newPage();
+  await login(other, false, '/cms/press');
+  await other
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  await fill(other.getByRole('dialog'), { 'URL slug': 'voiceover' });
+  expect((await submitSharedChange(other)).status()).toBe(200);
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(draft.getByLabel(/^URL slug/)).toHaveValue('my-roles');
+  // The same draft still carries the original precondition.
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  page.once('dialog', (dialog) => dialog.accept());
+  expect((await page.reload())?.status()).toBe(200);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(
+    page.getByRole('button', { name: 'Close detail' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Recover draft text from this tab'),
+  ).toBeVisible();
+  expect((await aggregate(page, 'voiceover')).page.slug).toBe('characters');
+  expect((await aggregate(page, 'press')).page.slug).toBe('voiceover');
+});
 
 async function submitSharedChange(tab: Page) {
   const pending = tab.waitForResponse(

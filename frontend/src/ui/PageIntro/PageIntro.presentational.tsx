@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
-import { Fragment } from 'react';
 import type { PageIntroView } from '../../application/viewModels/PageIntroView';
 import { CopyKind } from '../../domain/models/PageCopy';
+import { editorLabel } from '../Editable/editorLabel';
 import { Editable } from '../Editable/Editable.presentational';
 import { ActionLink, Button } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
@@ -14,6 +14,7 @@ const css = stylex.create({
   fill: { height: { default: '100%', '@media (max-width: 760px)': 'auto' } },
   intro: {
     boxSizing: 'border-box',
+    overflowWrap: 'anywhere',
     minHeight: {
       default: 'min(926px,calc(100dvh - 113px))',
       '@media (max-width: 760px)': 'auto',
@@ -50,6 +51,7 @@ const css = stylex.create({
     lineHeight: 1.3,
     marginBottom: { default: 16, '@media (max-width: 760px)': 14 },
   },
+  identity: { display: 'inline-flex', minWidth: 0, maxWidth: '100%', gap: 6 },
   copy: { display: 'flex', flexDirection: 'column', gap: 14 },
   heading: {
     fontFamily: tokens.serif,
@@ -68,7 +70,6 @@ const css = stylex.create({
     paddingTop: 0,
     marginBottom: { default: 16, '@media (max-width: 760px)': 0 },
     whiteSpace: 'pre-line',
-    overflowWrap: 'anywhere',
   },
   accent: {
     color: '#c9c4bc',
@@ -107,14 +108,20 @@ const css = stylex.create({
   },
   facts: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit,minmax(80px,1fr))',
+    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 120px),1fr))',
     gap: 18,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: tokens.line,
     paddingTop: 13,
   },
-  fact: { margin: 0 },
+  editing: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+    gap: 14,
+    alignItems: 'stretch',
+  },
+  fact: { margin: 0, minWidth: 0 },
   factLabel: {
     fontFamily: tokens.sans,
     fontSize: 7.8,
@@ -182,22 +189,32 @@ export function PageIntro({
       aria-label="Page introduction"
     >
       <div>
-        <div {...stylex.props(css.identities)}>
+        <div
+          {...stylex.props(css.identities, controls !== null && css.editing)}
+        >
           {identities.map((item, index) => (
-            <Fragment key={item.id}>
-              {index > 0 && <span aria-hidden="true">·</span>}
-              <Editable label="identity label" actions={item.actions}>
+            <Editable
+              inCollection
+              key={item.id}
+              label={editorLabel('identity label', index, item.label)}
+              actions={item.actions}
+            >
+              <span {...stylex.props(css.identity)}>
+                {controls === null && index > 0 && (
+                  <span aria-hidden="true">·</span>
+                )}
                 <span>{item.label}</span>
-              </Editable>
-            </Fragment>
+              </span>
+            </Editable>
           ))}
         </div>
         <div {...stylex.props(css.copy)}>
           {fallbackHeading !== null && <Title text={fallbackHeading} primary />}
           {blocks.map((block, index) => (
             <Editable
+              inCollection
               key={block.key}
-              label="intro text"
+              label={editorLabel('intro text', index, block.text)}
               actions={block.actions}
             >
               {block.kind === CopyKind.Headline ? (
@@ -245,9 +262,14 @@ export function PageIntro({
           </ActionLink>
         )}
         {trivia.length > 0 && (
-          <div {...stylex.props(css.facts)}>
-            {trivia.map((item) => (
-              <Editable key={item.id} label="fact" actions={item.actions}>
+          <div {...stylex.props(css.facts, controls !== null && css.editing)}>
+            {trivia.map((item, index) => (
+              <Editable
+                inCollection
+                key={item.id}
+                label={editorLabel('fact', index, item.label)}
+                actions={item.actions}
+              >
                 <dl {...stylex.props(css.fact)}>
                   <dt {...stylex.props(css.factLabel)}>{item.label}</dt>
                   <dd {...stylex.props(css.factValue)}>{item.value}</dd>

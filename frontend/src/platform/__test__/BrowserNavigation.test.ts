@@ -6,6 +6,26 @@ const visit = (position: number, path: string) => {
   window.dispatchEvent(new PopStateEvent('popstate'));
 };
 
+it('starts a new page at the top and preserves detail, fragment and history scroll', () => {
+  history.replaceState(null, '', '/bio');
+  const navigation = new BrowserNavigation(window);
+  const stop = navigation.listen(vi.fn());
+  navigation.go('/music');
+  expect(window.scrollTo).toHaveBeenCalledWith({
+    top: 0,
+    left: 0,
+    behavior: 'instant',
+  });
+  navigation.go('/music?release=1');
+  navigation.go('/bio#chapters');
+  visit(1, '/music');
+  navigation.replace('/music?release=2');
+  navigation.setPendingEdit('saving');
+  navigation.go('/bio');
+  expect(window.scrollTo).toHaveBeenCalledTimes(1);
+  stop();
+});
+
 it('keeps the original index and draft when a traversal is declined, including hash changes', () => {
   history.replaceState({ portfolioIndex: 3 }, '', '/cms/music');
   const navigation = new BrowserNavigation(window);

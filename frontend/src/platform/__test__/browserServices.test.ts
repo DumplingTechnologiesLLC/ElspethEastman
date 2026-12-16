@@ -86,7 +86,7 @@ it('binds navigation, token storage and timers to its owning window', async () =
           JSON.stringify(
             String(path).includes('login')
               ? { token: 'abc' }
-              : { isAuthenticated: true },
+              : { isAuthenticated: true, editorId: 'editor' },
           ),
           { status: 200 },
         ),

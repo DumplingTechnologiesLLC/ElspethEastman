@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   aHomeDTO,
+  aBioDTO,
   aVoiceoverDTO,
   aMusicDTO,
 } from '../../../../../../test/contentFixtures';
@@ -123,6 +124,19 @@ it('preserves an unchanged action and can replace or clear it independently', as
   expect(page.metadata).toHaveBeenLastCalledWith({
     primaryAction: { value: null, expected: { label: 'Reel', url } },
   });
+});
+
+it('requests responsive sources for the Home hero and Bio portrait', () => {
+  const images = [{ ...home.images[0]!, key: 'hero' }];
+  const hero = { type: 'image', key: 'hero' } as const;
+  expect(fixture({ ...home, images }).plan(hero)!.responsiveImage).toBe(true);
+  const bio = fixture(toPageContent(aBioDTO()));
+  expect(bio.plan({ type: 'image', key: 'portrait' })!.responsiveImage).toBe(
+    true,
+  );
+  expect(
+    fixture().plan({ type: 'image', key: 'portrait' })!.responsiveImage,
+  ).toBe(false);
 });
 
 it('saves contextual image uses without exposing server asset objects or slot keys to editing', async () => {

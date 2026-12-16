@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { InteriorLayout } from '../../ui/InteriorLayout/InteriorLayout.presentational';
+import { collectionLayout } from '../../ui/InteriorLayout/collectionLayout';
 import { PageIntro } from '../../ui/PageIntro/PageIntro.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { WorkCard } from '../../ui/WorkCard/WorkCard.presentational';
@@ -9,16 +10,9 @@ import { Button } from '../../ui/Controls/Controls.presentational';
 import { tokens } from '../../ui/tokens.stylex';
 import type { useStreamingPageState } from './useStreamingPageState';
 const css = stylex.create({
-  stack: { display: 'flex', flexDirection: 'column', gap: 14 },
+  stack: { gap: 14 },
   section: { display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(2,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
-    },
-    gap: 12,
-  },
+  grid: { gap: 12 },
   label: {
     fontFamily: tokens.sans,
     fontSize: 10.24,
@@ -51,16 +45,16 @@ export function StreamingPage({
   return (
     <PageBoundary ready={ready} error={error} retry={retry}>
       <InteriorLayout intro={intro !== null && <PageIntro {...intro} />}>
-        <div {...stylex.props(css.stack)}>
+        <div {...stylex.props(collectionLayout.stack, css.stack)}>
           {featured !== null && (
             <>
-              <h2 {...stylex.props(css.label)}>Latest stream</h2>
+              <h2 {...stylex.props(css.label)}>Featured stream</h2>
               <WorkCard entry={featured} banner />
             </>
           )}
           <section aria-label="Recent streams" {...stylex.props(css.section)}>
             <CopyBlocks blocks={streamHeading} />
-            <div {...stylex.props(css.grid)}>
+            <div {...stylex.props(collectionLayout.twoColumns, css.grid)}>
               {rows.map((entry) => (
                 <TextCard key={entry.id} entry={entry} />
               ))}
@@ -90,7 +84,7 @@ export function StreamingPage({
           </section>
           <section aria-label="Clips" {...stylex.props(css.section)}>
             <CopyBlocks blocks={clipHeading} />
-            <div {...stylex.props(css.grid)}>
+            <div {...stylex.props(collectionLayout.twoColumns, css.grid)}>
               {clips.map((entry) => (
                 <TextCard key={entry.id} entry={entry} compact />
               ))}

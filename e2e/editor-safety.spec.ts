@@ -54,7 +54,7 @@ it('keeps the current draft through a failed session check and requires an expli
   );
   expect(
     await page.evaluate(() =>
-      sessionStorage.getItem('portfolio.editor.text.v1'),
+      sessionStorage.getItem('portfolio.editor.text.v2'),
     ),
   ).toBeNull();
 });
@@ -83,7 +83,7 @@ it('offers unpublished text after a refresh without replacing the current server
   await expect(copy).toHaveCount(0);
   expect(
     await page.evaluate(() =>
-      sessionStorage.getItem('portfolio.editor.text.v1'),
+      sessionStorage.getItem('portfolio.editor.text.v2'),
     ),
   ).toBeNull();
 });
@@ -156,6 +156,65 @@ it('retains keyboard focus on the moved role including at the end of the list', 
   ).toBeFocused();
 });
 
+it.each([
+  ['streaming', 'Collab with @TheNormiesTV'],
+  ['voiceover', 'Tristana'],
+  ['press', 'The Patrick Scott Patterson Project'],
+] as const)(([kind, title]) =>
+  it(`keeps keyboard focus on the correct ${kind} row when a feature changes`, async ({
+    page,
+  }) => {
+    await login(page, false, '/cms/' + kind);
+    const copies = page.getByRole('group', {
+      name: title + ' editor controls',
+      exact: true,
+    });
+    const promote = copies
+      .last()
+      .getByRole('button', { name: 'Feature', exact: true });
+    const demote = copies
+      .last()
+      .getByRole('button', { name: 'Remove feature', exact: true });
+    const toggle = (button: typeof promote) =>
+      actionResponse(page, 'PATCH', '/api/v2/content/features/', () =>
+        button.press('Enter'),
+      );
+    if (kind === 'voiceover') {
+      await toggle(promote);
+      await expect(demote).toBeFocused();
+    }
+    await expect(copies).toHaveCount(2);
+    await toggle(
+      copies
+        .first()
+        .getByRole('button', { name: 'Remove feature', exact: true }),
+    );
+    await expect(copies).toHaveCount(1);
+    await expect(promote).toBeFocused();
+    await toggle(promote);
+    await expect(copies).toHaveCount(2);
+    await expect(demote).toBeFocused();
+
+    if (kind !== 'streaming') {
+      const open = page.getByRole('button', {
+        name: 'Open ' + title,
+        exact: true,
+      });
+      const close = page.getByRole('button', { name: 'Close detail' });
+      await open.first().press('Enter');
+      await close.press('Enter');
+      await expect(open.first()).toBeFocused();
+      await open.first().press('Enter');
+      await expect(close).toBeVisible();
+      await toggle(demote);
+      await expect(promote).toBeFocused();
+      await close.press('Enter');
+      await expect(open).toHaveCount(1);
+      await expect(open).toBeFocused();
+    }
+  }),
+);
+
 it('drops a role after the final card and before the first card', async ({
   page,
 }) => {
@@ -186,4 +245,117 @@ it('drops a role after the final card and before the first card', async ({
   expect((await savedOrder()).at(-1)).toBe('Cadence');
   await drop('Tristana', 0.25);
   expect((await savedOrder())[0]).toBe('Cadence');
+});
+
+it('keeps each toolbar outside the content and prevents badge or label taps from publishing', async ({
+  page,
+}) => {
+  it.setTimeout(75_000);
+  await login(page, false, '/cms/voiceover');
+  const toolbar = (name: string) =>
+    page
+      .getByRole('group', { name: name + ' editor controls', exact: true })
+      .last();
+  await actionResponse(page, 'PATCH', '/api/v2/content/features/', () =>
+    toolbar('Tristana')
+      .getByRole('button', { name: 'Feature', exact: true })
+      .click(),
+  );
+  await expect(page.getByRole('button', { name: 'Open Tristana' })).toHaveCount(
+    2,
+  );
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (['PATCH', 'DELETE', 'PUT'].includes(request.method()))
+      writes.push(new URL(request.url()).pathname);
+  });
+  /* oxlint-disable no-await-in-loop -- Each measurement needs the preceding navigation and resize to finish. */
+  for (const [kind, title, label] of [
+    ['voiceover', 'Tristana', 'Featured'],
+    ['press', 'The Patrick Scott Patterson Project', 'Featured'],
+    ['streaming', 'Collab with @TheNormiesTV', 'Creator collaboration'],
+    ['bio', 'Games & animation', 'Voice acting'],
+    ['music', 'current practice', null],
+    ['home', null, null],
+  ] as const) {
+    await page.goto(kind === 'home' ? '/cms' : '/cms/' + kind);
+    const groups = page.getByRole('group', { name: / editor controls$/ });
+    await expect(groups.first()).toBeVisible();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 960 });
+      const collisions = await groups.evaluateAll((items) =>
+        items.flatMap((group) => {
+          const rect = group.getBoundingClientRect();
+          if (!rect.width) return [];
+          const siblings = Array.from(group.parentElement!.children).filter(
+            (child) => child !== group,
+          );
+          const overlaps = siblings.some((child) => {
+            const other = child.getBoundingClientRect();
+            return (
+              other.right > rect.left &&
+              other.left < rect.right &&
+              other.bottom > rect.top &&
+              other.top < rect.bottom
+            );
+          });
+          return overlaps || group.scrollWidth > group.clientWidth + 1
+            ? [group.getAttribute('aria-label')]
+            : [];
+        }),
+      );
+      expect(collisions, kind + ' at ' + width).toEqual([]);
+    }
+    if (title !== null && label !== null) {
+      await page.setViewportSize({ width: 768, height: 960 });
+      if (kind !== 'bio') {
+        const copies = page.getByRole('group', {
+          name: title + ' editor controls',
+          exact: true,
+        });
+        await expect(copies).toHaveCount(2);
+        await expect(copies.first().getByTitle('Drag to reorder')).toHaveCount(
+          0,
+        );
+        await expect(
+          copies.first().getByRole('button', { name: /^Move / }),
+        ).toHaveCount(0);
+        await expect(copies.last().getByTitle('Drag to reorder')).toBeVisible();
+        await expect(
+          copies.last().getByRole('button', { name: /^Move / }),
+        ).toHaveCount(2);
+      }
+      const target = toolbar(title)
+        .locator('..')
+        .getByText(label, { exact: true });
+      await target.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      // Use a real coordinate click. Locator clicks can retry around an obstruction.
+      const rect = (await target.boundingBox())!;
+      await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      if (kind === 'voiceover' || kind === 'press') {
+        const close = page.getByRole('button', { name: 'Close detail' });
+        await expect(close).toBeVisible();
+        await expect(
+          toolbar(title).getByRole('button', { name: 'Edit ' + title }),
+        ).toBeEnabled();
+        await expect(toolbar(title).getByTitle('Drag to reorder')).toHaveCount(
+          0,
+        );
+        await expect(
+          toolbar(title).getByRole('button', { name: /^Move / }),
+        ).toHaveCount(0);
+        await close.click();
+        const opener = page
+          .getByRole('button', { name: 'Open ' + title, exact: true })
+          .last();
+        await expect(opener).toBeFocused();
+        await page.goBack();
+        await close.click();
+        await expect(opener).toBeFocused();
+      }
+      expect(writes, kind).toEqual([]);
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+  expect(writes).toEqual([]);
 });

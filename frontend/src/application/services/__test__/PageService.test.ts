@@ -22,6 +22,7 @@ function fixture() {
   return {
     repository,
     session,
+    site,
     alerts,
     service: new PageService(
       '00000000-0000-4000-8000-000000000001',
@@ -228,7 +229,7 @@ it('allows a forbidden public page read to retry without clearing the session', 
 });
 
 it('keeps a late public response out of both the editor and the shared cache', async () => {
-  const { service, repository } = fixture();
+  const { service, repository, site } = fixture();
   let release!: () => void;
   repository.page.mockImplementationOnce(
     () =>
@@ -249,6 +250,7 @@ it('keeps a late public response out of both the editor and the shared cache', a
   const stop = service.start();
   expect(service.getSnapshot().content).toBe(latest);
   expect(repository.page).toHaveBeenCalledTimes(2);
+  expect(site.updatePage).toHaveBeenCalledExactlyOnceWith(latest.page);
   stop();
 });
 

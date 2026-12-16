@@ -1,5 +1,17 @@
 /* oxlint-disable no-await-in-loop -- These interactions share one browser and depend on its preceding state. */
 import { it, expect, login, aggregate, stablePage } from './fixtures.ts';
+
+it('keeps the Bio portrait in frame in the stacked tablet layout', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/bio');
+  await stablePage(page);
+  await expect(
+    page.locator('[aria-label="Short biography"] figure'),
+  ).toHaveScreenshot('redesign-tablet-bio-portrait.png');
+});
+
 it('matches the reviewed redesign across public, selected, CMS, and modal states', async ({
   page,
 }, testInfo) => {

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { VoiceoverPage } from '../VoiceoverPage.presentational';
 import {
@@ -6,6 +6,7 @@ import {
   VoiceoverPreview,
   CMS,
 } from '../VoiceoverPage.stories';
+import { editableView } from '../../../ui/Editable/Editable.stories';
 import { CopyKind } from '../../../domain/models/PageCopy';
 
 it('opens loaded entries and restores focus to the recreated originating card', () => {
@@ -209,4 +210,66 @@ it('cancels queued modal-close focus when selection changes or the page unmounts
   } finally {
     dialog.remove();
   }
+});
+
+const originalHistory = history.state;
+afterEach(() => history.replaceState(originalHistory, ''));
+
+it('keeps ordering on the grid and remembers the precise opener per history entry', () => {
+  const role = { ...voiceoverPageView.rows[0]!, actions: editableView };
+  const props = { ...voiceoverPageView, featured: role, rows: [role] };
+  const page = (selected: typeof role | null) => (
+    <VoiceoverPage {...props} selected={selected} />
+  );
+  const view = render(page(null));
+  const buttons = () => view.getAllByRole('button', { name: 'Open Tristana' });
+  expect(screen.getAllByTitle('Drag to reorder')).toHaveLength(1);
+  const visit = (index: number) => {
+    fireEvent.click(buttons()[index]!);
+    history.replaceState({ portfolioIndex: index + 1 }, '');
+    view.rerender(page(role));
+    expect(history.state.portfolioIndex).toBe(index + 1);
+    expect(screen.queryByTitle('Drag to reorder')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Tristana' })).toBeEnabled();
+    const state = history.state;
+    history.replaceState(null, '');
+    view.rerender(page(null));
+    expect(buttons()[index]).toHaveFocus();
+    return state;
+  };
+  const hero = visit(0);
+  const card = visit(1);
+  for (const [index, state] of [hero, card].entries()) {
+    history.replaceState(state, '');
+    view.rerender(page(role));
+    history.replaceState(null, '');
+    view.rerender(page(null));
+    expect(buttons()[index]).toHaveFocus();
+  }
+  history.replaceState(card, '');
+  view.rerender(
+    <VoiceoverPage {...props} selected={voiceoverPageView.rows[1]!} />,
+  );
+  view.rerender(page(null));
+  expect(screen.getByRole('region', { name: 'Roles' })).toHaveFocus();
+});
+
+it('brings an offscreen detail header into view only when entering the selection', () => {
+  const view = render(<VoiceoverPage {...voiceoverPageView} />);
+  const list = screen.getByRole('region', { name: 'Roles' });
+  const scroll = vi.fn();
+  list.scrollIntoView = scroll;
+  vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, -123, 320, 820),
+  );
+  const selected = voiceoverPageView.rows[0]!;
+  view.rerender(<VoiceoverPage {...voiceoverPageView} selected={selected} />);
+  expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+  view.rerender(
+    <VoiceoverPage
+      {...voiceoverPageView}
+      selected={{ ...selected, title: 'Updated' }}
+    />,
+  );
+  expect(scroll).toHaveBeenCalledOnce();
 });

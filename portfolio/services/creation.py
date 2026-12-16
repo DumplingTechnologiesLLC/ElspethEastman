@@ -4,6 +4,7 @@ import json
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
+from django.db.models import Q
 from django.http import QueryDict
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied
@@ -39,19 +40,29 @@ def request_fingerprint(request):
     return hashlib.sha256(encoded).hexdigest()
 
 
+def prune_receipts(editor_id, key):
+    # Finish this short DELETE before any upload or page lock. Even with a
+    # backlog, the requested key must be reusable as soon as its day expires.
+    expired = CreationReceipt.objects.filter(created_at__lt=timezone.now() - timedelta(days=1))
+    oldest = expired.order_by("created_at", "pk").values("pk")[:100]
+    expired.filter(Q(pk__in=oldest) | Q(editor_id=editor_id, key=key)).delete()
+
+
 def create_once(request, serializer, create):
+    """Return only after the outer commit so callers can release storage rollback hooks."""
     key = request.headers.get("Idempotency-Key")
     if key is None:
-        return create(request)
+        with transaction.atomic(durable=True):
+            return create(request)
     key = PublicUUIDField().run_validation(key)
     token = retrieve_request_db_token(request)
     if token is None:
         raise PermissionDenied()
     fingerprint = request_fingerprint(request)
+    prune_receipts(token.user_id, key)
     # The unique row and the creation commit together. A competing worker waits
     # for the first transaction and validation failures leave the key reusable.
-    with transaction.atomic():
-        CreationReceipt.objects.filter(created_at__lt=timezone.now() - timedelta(days=1)).delete()
+    with transaction.atomic(durable=True):
         receipt, first = CreationReceipt.objects.select_for_update().get_or_create(
             editor_id=token.user_id, key=key, defaults={"fingerprint": fingerprint},
         )

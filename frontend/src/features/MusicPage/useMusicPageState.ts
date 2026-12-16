@@ -5,7 +5,10 @@ import {
   type ContentPageWiring,
 } from '../../hooks/useContentPage';
 import { pageIntro } from '../../application/mappers/pageIntro';
-import { copyViews } from '../../application/mappers/pageElements';
+import {
+  copyViews,
+  imagePresentation,
+} from '../../application/mappers/pageElements';
 import {
   collectionActions,
   editActions,
@@ -35,10 +38,7 @@ export function useMusicPageState(props: ContentPageWiring) {
             eyebrow: content.feature.eyebrow,
             title: content.feature.title,
             description: content.feature.description,
-            image: {
-              url: content.feature.image.asset.url,
-              altText: content.feature.image.altText,
-            },
+            image: imagePresentation(content.feature.image),
             facts: content.feature.facts.map((fact) => ({
               label: fact.label,
               value: fact.value,
@@ -52,10 +52,10 @@ export function useMusicPageState(props: ContentPageWiring) {
       content?.releases.map((row, index) => ({
         id: row.id,
         title: row.title,
-        eyebrow: `${row.year} · ${row.format}`,
+        eyebrow: row.year ? `${row.year} · ${row.format}` : row.format,
         description: row.description,
         artworkTitle: row.artworkTitle,
-        image: { url: row.artwork.asset.url, altText: row.artwork.altText },
+        image: imagePresentation(row.artwork),
         action: { ...row.action },
         actions: props.editor
           ? collectionActions(
