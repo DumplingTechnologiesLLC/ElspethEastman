@@ -221,3 +221,40 @@ it('renders the locked upload attribution boundary and allows replacement metada
     screen.queryByText(/Credit and source were saved with this upload/),
   ).not.toBeInTheDocument();
 });
+
+it('blocks an incomplete date even after cancelling deletion, but allows an intentional clear', () => {
+  const save = vi.fn();
+  const form = {
+    ...editorView.form,
+    fields: [
+      {
+        ...editorView.form.fields[0]!,
+        key: Key.PublishedAt,
+        kind: 'datetime-local' as const,
+        label: 'Published at (UTC)',
+        required: false,
+        value: '',
+      },
+    ],
+  };
+  const props = { ...editorView, form, save };
+  const view = render(<ContentEditor {...props} />);
+  const date = screen.getByLabelText<HTMLInputElement>('Published at (UTC)');
+  const report = vi.spyOn(date, 'reportValidity');
+  // jsdom cannot represent an unfinished segment in the native date picker.
+  const incomplete = vi
+    .spyOn(date.validity, 'badInput', 'get')
+    .mockReturnValue(true);
+  view.rerender(<ContentEditor {...props} confirmingDelete />);
+  expect(date).toBeDisabled();
+  expect(date).not.toBeVisible();
+  view.rerender(<ContentEditor {...props} />);
+  expect(screen.getByLabelText('Published at (UTC)')).toBe(date);
+  const publish = screen.getByRole('button', { name: 'Publish changes' });
+  fireEvent.click(publish);
+  expect(report).toHaveBeenCalledOnce();
+  expect(save).not.toHaveBeenCalled();
+  incomplete.mockReturnValue(false);
+  fireEvent.click(publish);
+  expect(save).toHaveBeenCalledOnce();
+});
