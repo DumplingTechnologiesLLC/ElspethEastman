@@ -199,10 +199,6 @@ export class PageService
     const result = await pending.reply;
     if (this.pending === pending) this.pending = undefined;
     if (version !== this.version) return;
-    if (result.ok) {
-      this.content = result.value;
-      this.refreshRequired = false;
-    }
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
       this.alerts.show({
@@ -212,8 +208,17 @@ export class PageService
       });
       return;
     }
-    this.patch({ content: result.value, status: 'ready' });
+    this.acceptFreshPage(result.value);
   };
+
+  // A page read also carries the canonical registry entry. Only accepted
+  // responses advance both caches, never a stale completion or a cache hit.
+  private acceptFreshPage(content: PageContent) {
+    this.content = content;
+    this.refreshRequired = false;
+    this.site.updatePage(content.page);
+    this.patch({ content, status: 'ready', error: null });
+  }
 
   private async readPage(): Promise<ContentResult<PageContent>> {
     const unavailable = rejectContent(
@@ -236,10 +241,7 @@ export class PageService
       return rejectContent(
         'Could not confirm the save. Check your connection and try again to refresh the page before saving.',
       );
-    this.content = current.value;
-    this.refreshRequired = false;
-    this.patch({ content: current.value, error: null });
-    this.site.updatePage(current.value.page);
+    this.acceptFreshPage(current.value);
     return rejectContent(
       'Could not confirm the save. The page was refreshed. Check the saved content before trying again.',
     );

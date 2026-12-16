@@ -31,22 +31,15 @@ export function createServiceContainer({
 }: ServiceDependencies): ServiceContainer {
   const notifications = new UIAlertService(clock);
   const api = new ApiService(http, notifications);
+  const recovery = new DraftRecoveryService(draftStorage);
   const session = new SessionService(
     http,
     tokens,
     navigation,
     notifications,
     clock,
+    recovery,
   );
-  const recovery = new DraftRecoveryService(draftStorage);
-  let owner = session.revision();
-  session.subscribe(() => {
-    const current = session.revision();
-    if (owner !== current) {
-      owner = current;
-      recovery.discard();
-    }
-  });
   const repository = new HttpContentRepository(http);
   const site = new SiteService(
     repository,

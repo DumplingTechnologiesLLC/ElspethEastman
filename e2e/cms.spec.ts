@@ -209,7 +209,7 @@ it.each(cases)((item) =>
     );
   }),
 );
-async function renameVoiceoverInAnotherTab(page: Page) {
+async function renameVoiceoverInAnotherTab(page: Page, slug = 'characters') {
   const other = await page.context().newPage();
   try {
     await login(other, false, '/cms/voiceover');
@@ -218,18 +218,51 @@ async function renameVoiceoverInAnotherTab(page: Page) {
       .getByRole('button', { name: 'Page settings', exact: true })
       .click();
     const dialog = other.getByRole('dialog');
-    await fill(dialog, { 'URL slug': 'characters' });
+    await fill(dialog, { 'URL slug': slug });
     await publish(
       other,
       dialog,
       'PATCH',
       '/api/v2/pages/' + descriptor.id + '/',
     );
-    await expect(other).toHaveURL('/cms/characters');
+    await expect(other).toHaveURL('/cms/' + slug);
   } finally {
     await other.close();
   }
 }
+
+it('corrects cached navigation and public links when a fresh read discovers a rename', async ({
+  page,
+  request,
+}) => {
+  await login(page, false, '/cms/music');
+  await renameVoiceoverInAnotherTab(page);
+  const link = page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Voiceover', exact: true });
+  await link.click();
+  await expect(page).toHaveURL('/cms/characters');
+  await expect(link).toHaveAttribute('href', '/cms/characters');
+  const toggle = page.getByRole('link', {
+    name: 'View public page',
+    exact: true,
+  });
+  await expect(toggle).toHaveAttribute('href', '/characters');
+  expect((await request.get('/characters')).status()).toBe(200);
+  await page.goBack();
+  await expect(page).toHaveURL('/cms/music');
+});
+
+it('allows anonymous visitors to open a published slug beginning with cms', async ({
+  page,
+}) => {
+  await renameVoiceoverInAnotherTab(page, 'cms-credits');
+  await page.goto('/cms-credits');
+  await expect(
+    page.getByRole('button', { name: 'Open Tristana' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL('/cms-credits');
+});
 
 it('keeps the Press editor when it reuses a slug freed in another tab', async ({
   page,

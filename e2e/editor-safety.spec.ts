@@ -54,7 +54,7 @@ it('keeps the current draft through a failed session check and requires an expli
   );
   expect(
     await page.evaluate(() =>
-      sessionStorage.getItem('portfolio.editor.text.v1'),
+      sessionStorage.getItem('portfolio.editor.text.v2'),
     ),
   ).toBeNull();
 });
@@ -83,7 +83,7 @@ it('offers unpublished text after a refresh without replacing the current server
   await expect(copy).toHaveCount(0);
   expect(
     await page.evaluate(() =>
-      sessionStorage.getItem('portfolio.editor.text.v1'),
+      sessionStorage.getItem('portfolio.editor.text.v2'),
     ),
   ).toBeNull();
 });
