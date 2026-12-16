@@ -45,7 +45,7 @@ it('clears credentials on explicit expiry and retains the CMS return location on
   );
   vi.mocked(ports.http.request).mockResolvedValueOnce({
     status: 200,
-    data: { isAuthenticated: true },
+    data: { isAuthenticated: true, editorId: 'editor' },
   });
   const alerts = fakeNotifications();
   const session = new SessionService(
@@ -79,6 +79,7 @@ it('clears credentials on explicit expiry and retains the CMS return location on
 
 it('records a safe return location even when no browser token exists', () => {
   const ports = fixturePorts();
+  ports.navigation.go('/cms');
   const session = new SessionService(
     ports.http,
     ports.tokens,
@@ -91,6 +92,37 @@ it('records a safe return location even when no browser token exists', () => {
     '/login?returnTo=%2Fcms',
   );
 });
+
+it.each([
+  '/cms-credits',
+  '/cms2',
+  '/press?next=/cms#fragment',
+  '/login?returnTo=%2Fcms',
+])(
+  'clears a revoked token silently and leaves %s accessible to guests',
+  async (path) => {
+    const ports = fixturePorts();
+    ports.navigation.go(path);
+    ports.tokens.write('expired');
+    const alerts = fakeNotifications();
+    const session = new SessionService(
+      ports.http,
+      ports.tokens,
+      ports.navigation,
+      alerts,
+      ports.clock,
+    );
+    const stop = session.start();
+    await tick();
+    expect(ports.tokens.read()).toBeNull();
+    expect(session.getSnapshot().authenticated).toBe(false);
+    ports.storageChanged();
+    await tick();
+    expect(ports.navigation.replace).not.toHaveBeenCalled();
+    expect(alerts.show).not.toHaveBeenCalled();
+    stop();
+  },
+);
 
 it('returns to the selected CMS item after successful login', async () => {
   const ports = fixturePorts();
@@ -146,7 +178,10 @@ it('ignores stale validation responses after expiry and after unsubscribing', as
     () =>
       new Promise((resolve) => {
         release = () =>
-          resolve({ status: 200, data: { isAuthenticated: true } });
+          resolve({
+            status: 200,
+            data: { isAuthenticated: true, editorId: 'editor' },
+          });
       }),
   );
   const session = new SessionService(
@@ -272,7 +307,10 @@ it('handles anonymous navigation locally and validates a successful login exactl
   expect(ports.http.request).not.toHaveBeenCalled();
   vi.mocked(ports.http.request)
     .mockResolvedValueOnce({ status: 200, data: { token: 'editor' } })
-    .mockResolvedValueOnce({ status: 200, data: { isAuthenticated: true } });
+    .mockResolvedValueOnce({
+      status: 200,
+      data: { isAuthenticated: true, editorId: 'editor' },
+    });
   session.change('username', 'Editor');
   session.change('password', 'Password');
   await Promise.all([session.login(), session.login()]);
@@ -358,15 +396,25 @@ it('ignores a pending login after another credential takes over', async () => {
   expect(session.getSnapshot().submitting).toBe(false);
 });
 
-it.each([null, 503, 403, 200])(
-  'keeps an inconclusive session check (%s) retryable without clearing the editor',
-  async (status) => {
+it.each([
+  { status: null, data: null },
+  { status: 503, data: null },
+  { status: 403, data: null },
+  { status: 200, data: null },
+  { status: 200, data: { isAuthenticated: true } },
+  { status: 200, data: { isAuthenticated: true, editorId: '' } },
+])(
+  'keeps an inconclusive session check (%j) retryable without clearing the editor',
+  async (response) => {
     const ports = fixturePorts();
     ports.tokens.write('current');
     ports.navigation.go('/cms/music');
     vi.mocked(ports.http.request)
-      .mockResolvedValueOnce({ status, data: null })
-      .mockResolvedValueOnce({ status: 200, data: { isAuthenticated: true } });
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { isAuthenticated: true, editorId: 'editor' },
+      });
     const session = new SessionService(
       ports.http,
       ports.tokens,

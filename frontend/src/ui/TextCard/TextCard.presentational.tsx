@@ -11,6 +11,7 @@ const css = stylex.create({
     justifyContent: 'space-between',
     gap: 18,
     minWidth: 0,
+    overflowWrap: 'anywhere',
     minHeight: { default: 220, '@media (max-width: 760px)': 190 },
     padding: { default: 22, '@media (max-width: 760px)': 18 },
     backgroundColor: tokens.surface,
@@ -40,7 +41,6 @@ const css = stylex.create({
     fontWeight: 400,
     color: tokens.foreground,
     margin: 0,
-    overflowWrap: 'anywhere',
   },
   compactTitle: { fontSize: 24.8, lineHeight: 1.15 },
   description: {
@@ -63,6 +63,7 @@ const css = stylex.create({
   },
   link: {
     display: 'inline-flex',
+    maxWidth: '100%',
     alignItems: 'center',
     gap: 4,
     color: { default: tokens.copy, ':hover': tokens.accent },
@@ -84,7 +85,7 @@ export function TextCard({
   readonly compact?: boolean;
 }) {
   return (
-    <Editable label={entry.title} actions={entry.actions} placement="inside">
+    <Editable inCollection label={entry.title} actions={entry.actions}>
       <article {...stylex.props(css.card, compact && css.compact)}>
         <div {...stylex.props(css.heading)}>
           <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>

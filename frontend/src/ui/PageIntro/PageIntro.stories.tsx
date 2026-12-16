@@ -91,9 +91,17 @@ export default meta;
 export const Default: StoryObj<typeof meta> = {};
 export const CMS: StoryObj<typeof meta> = {
   args: {
+    identities: voiceIntroView.identities.map((item) => ({
+      ...item,
+      actions: { ...editableView, feature: null },
+    })),
+    trivia: voiceIntroView.trivia.map((item) => ({
+      ...item,
+      actions: { ...editableView, feature: null },
+    })),
     blocks: voiceIntroView.blocks.map((block) => ({
       ...block,
-      actions: editableView,
+      actions: { ...editableView, feature: null },
     })),
     controls: {
       disabled: false,

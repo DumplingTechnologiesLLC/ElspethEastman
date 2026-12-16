@@ -13,6 +13,7 @@ const draft = emptyDraft(
 it('offers tab text after a reload without saving image data or replaying a write', () => {
   sessionStorage.clear();
   const backup = new DraftRecoveryService(sessionStorage);
+  backup.verified('editor');
   backup.record({
     ...draft,
     rows: {
@@ -33,6 +34,8 @@ it('offers tab text after a reload without saving image data or replaying a writ
   });
   expect(backup.getSnapshot()).toBeNull();
   const next = new DraftRecoveryService(sessionStorage);
+  expect(next.getSnapshot()).toBeNull();
+  next.verified('editor');
   next.record(null);
   expect(next.getSnapshot()).toBe(
     'Edit entry\n\nTitle\nUnpublished\n\nPublisher\nExample',
@@ -41,7 +44,7 @@ it('offers tab text after a reload without saving image data or replaying a writ
   next.record(draft);
   expect(next.getSnapshot()).toBeNull();
   next.record(null);
-  expect(new DraftRecoveryService(sessionStorage).getSnapshot()).toBeNull();
+  expect(nextLoad()).toBeNull();
 });
 it('drops an obsolete backup when the browser cannot store further changes', () => {
   const storage = {
@@ -52,33 +55,97 @@ it('drops an obsolete backup when the browser cannot store further changes', () 
     removeItem: vi.fn(),
   };
   const backup = new DraftRecoveryService(storage);
+  backup.verified('editor');
   backup.record(draft);
-  expect(storage.removeItem).toHaveBeenCalledTimes(2);
+  expect(storage.setItem).toHaveBeenCalledOnce();
+  expect(storage.removeItem).toHaveBeenLastCalledWith(
+    'portfolio.editor.text.v2',
+  );
   expect(backup.getSnapshot()).toBeNull();
 });
 
-const nextLoad = () => new DraftRecoveryService(sessionStorage).getSnapshot();
+function nextLoad(owner = 'editor') {
+  const backup = new DraftRecoveryService(sessionStorage);
+  backup.verified(owner);
+  return backup.getSnapshot();
+}
 
-it('clears the tab backup on discard and credential expiry', async () => {
-  const ports = fixturePorts();
-  const page = aHomeDTO();
-  ports.tokens.write('editor');
-  vi.mocked(ports.http.request).mockResolvedValue({ status: 200, data: page });
-  const services = createServiceContainer({
-    ...ports,
-    draftStorage: sessionStorage,
-    digestFile: (file) => file.text(),
-  });
-  await services.page(page.page.id).load();
-  const editor = services.editor(page.page.id);
-  editor.open({ type: 'settings' });
-  editor.change(Key.Title, 'Unpublished text');
-  expect(nextLoad()).toContain('Unpublished text');
-  editor.cancel();
+it('waits for the first verified identity before associating new text with an account', () => {
+  sessionStorage.clear();
+  const backup = new DraftRecoveryService(sessionStorage);
+  backup.record(draft);
   expect(nextLoad()).toBeNull();
-  editor.open({ type: 'settings' });
-  editor.change(Key.Title, 'Another draft');
-  expect(nextLoad()).toContain('Another draft');
-  services.session.expire('/cms');
+  backup.verified('editor');
+  backup.verified('editor');
+  expect(backup.getSnapshot()).toBeNull();
+  expect(nextLoad()).toContain('Unpublished');
+  backup.verified('another');
+  expect(backup.getSnapshot()).toBeNull();
   expect(nextLoad()).toBeNull();
 });
+
+it.each(['broken', 'null', '{"owner":"editor","text":7}'])(
+  'drops unreadable or unowned backups (%s)',
+  (stored) => {
+    sessionStorage.setItem('portfolio.editor.text.v1', 'Legacy text');
+    sessionStorage.setItem('portfolio.editor.text.v2', stored);
+    expect(nextLoad()).toBeNull();
+    expect(sessionStorage.getItem('portfolio.editor.text.v1')).toBeNull();
+    expect(sessionStorage.getItem('portfolio.editor.text.v2')).toBeNull();
+  },
+);
+
+const check = (editorId: string) => ({
+  status: 200,
+  data: { isAuthenticated: true, editorId },
+});
+
+it.each(['editor', 'another'])(
+  'limits the expired draft to a verified return by its owner (next login %s)',
+  async (owner) => {
+    sessionStorage.clear();
+    const ports = fixturePorts();
+    const page = aHomeDTO();
+    ports.navigation.go('/cms');
+    ports.tokens.write('first-token');
+    vi.mocked(ports.http.request)
+      .mockResolvedValueOnce(check('editor'))
+      .mockResolvedValueOnce({ status: 200, data: page })
+      .mockResolvedValueOnce({ status: 200, data: { token: 'second-token' } })
+      .mockResolvedValueOnce(check(owner))
+      .mockResolvedValueOnce({ status: 200, data: null });
+    const services = createServiceContainer({
+      ...ports,
+      draftStorage: sessionStorage,
+      digestFile: (file) => file.text(),
+    });
+    const stop = services.session.start();
+    await services.page(page.page.id).load();
+    const editor = services.editor(page.page.id);
+    editor.open({ type: 'settings' });
+    editor.change(Key.Title, 'Unpublished text');
+    expect(nextLoad()).toContain('Unpublished text');
+    editor.cancel();
+    expect(nextLoad()).toBeNull();
+    editor.open({ type: 'settings' });
+    editor.change(Key.Title, 'Another draft');
+    services.session.expire('/cms');
+    editor.cancel('unmount');
+    expect(services.recovery.getSnapshot()).toBeNull();
+    expect(nextLoad()).toContain('Another draft');
+    services.session.change('username', 'editor');
+    services.session.change('password', 'password');
+    await services.session.login();
+    expect(services.session.getSnapshot().verification).toBe('verified');
+    if (owner === 'editor')
+      expect(services.recovery.getSnapshot()).toContain('Another draft');
+    else {
+      expect(services.recovery.getSnapshot()).toBeNull();
+      expect(nextLoad()).toBeNull();
+    }
+    await services.session.logout();
+    expect(nextLoad()).toBeNull();
+    stop();
+    services.dispose();
+  },
+);

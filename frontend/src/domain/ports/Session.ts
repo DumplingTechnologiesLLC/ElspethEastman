@@ -18,3 +18,9 @@ export interface Session extends Readable<SessionState> {
   revision: () => number;
   expire: (returnTo: string, revision?: number) => void;
 }
+
+export interface SessionLifecycle {
+  verified: (editorId: string) => void;
+  expired: () => void;
+  signedOut: () => void;
+}

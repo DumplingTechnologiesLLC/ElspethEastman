@@ -21,9 +21,11 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
       .fn<typeof fetch>()
       .mockImplementation(async (path, init) => {
         if (path === '/api/v2/session/')
-          return Response.json({
-            isAuthenticated: Boolean(ports.tokens.read()),
-          });
+          return Response.json(
+            ports.tokens.read()
+              ? { isAuthenticated: true, editorId: 'editor' }
+              : { isAuthenticated: false },
+          );
         if (path === '/api/v2/session/logout/') return Response.json({});
         if (path === '/api/v2/session/login/')
           return Response.json({ token: 'new-token' });

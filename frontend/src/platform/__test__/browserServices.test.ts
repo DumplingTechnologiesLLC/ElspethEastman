@@ -112,7 +112,7 @@ it('binds navigation, token storage, confirmation and timers to its owning windo
           JSON.stringify(
             String(path).includes('login')
               ? { token: 'abc' }
-              : { isAuthenticated: true },
+              : { isAuthenticated: true, editorId: 'editor' },
           ),
           { status: 200 },
         ),

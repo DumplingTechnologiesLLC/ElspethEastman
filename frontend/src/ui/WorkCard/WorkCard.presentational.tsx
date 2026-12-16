@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useState } from 'react';
 import type { WorkEntryView } from '../../application/viewModels/WorkEntryView';
+import { EntryTrigger } from './EntryTrigger.presentational';
 import { Editable } from '../Editable/Editable.presentational';
 import { ActionLink } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
@@ -8,7 +9,10 @@ const css = stylex.create({
   card: {
     boxSizing: 'border-box',
     position: 'relative',
-    height: 418.3,
+    minHeight: 418.3,
+    display: 'flex',
+    flexDirection: 'column',
+    overflowWrap: 'anywhere',
     minWidth: 0,
     overflow: 'hidden',
     backgroundColor: tokens.surface,
@@ -20,24 +24,40 @@ const css = stylex.create({
       ':hover': 'rgba(242,238,231,.32)',
     },
   },
-  banner: { height: { default: 418.32, '@media (max-width: 760px)': 'auto' } },
   bannerImage: {
     minWidth: 0,
-    position: { default: 'absolute', '@media (max-width: 760px)': 'relative' },
     height: { default: '100%', '@media (max-width: 760px)': 300 },
   },
+  bannerTop: {
+    boxSizing: 'border-box',
+    minHeight: { default: 0, '@media (max-width: 760px)': 300 },
+  },
   bannerText: {
-    position: { default: 'absolute', '@media (max-width: 760px)': 'relative' },
-    padding: { default: 38, '@media (max-width: 760px)': 20 },
+    padding: {
+      default: 'clamp(24px, 3vw, 38px)',
+      '@media (max-width: 760px)': 20,
+    },
   },
   bannerTitle: {
-    fontSize: { default: 64, '@media (max-width: 760px)': 32 },
-    lineHeight: 0.98,
+    fontSize: {
+      default: 'clamp(36px, 4.6vw, 64px)',
+      '@media (max-width: 760px)': 32,
+    },
+    lineHeight: 1.04,
     letterSpacing: '-.035em',
   },
-  hero: { height: { default: 470, '@media (max-width: 760px)': 418.3 } },
+  bannerDescription: { fontSize: 12.2, lineHeight: 1.48 },
+  category: {
+    margin: 0,
+    marginTop: 12,
+    color: tokens.copy,
+    fontFamily: tokens.sans,
+    fontSize: 11,
+    lineHeight: 1.4,
+  },
+  hero: { minHeight: { default: 470, '@media (max-width: 760px)': 418.3 } },
   image: {
-    minWidth: { default: 0, '@media (max-width: 760px)': 495.602 },
+    minWidth: 0,
     position: 'absolute',
     inset: 0,
     width: '100%',
@@ -60,10 +80,11 @@ const css = stylex.create({
       'linear-gradient(180deg,rgba(4,4,4,.1) 0%,rgba(5,5,5,.18) 32%,rgba(6,6,6,.92) 84%,rgba(6,6,6,.98) 100%),linear-gradient(90deg,rgba(4,4,4,.25),transparent 62%)',
   },
   text: {
-    position: 'absolute',
-    insetInline: 0,
-    bottom: 0,
-    padding: 28,
+    position: 'relative',
+    marginTop: 'auto',
+    padding: 'clamp(16px, 2.25vw, 28px)',
+    backgroundImage:
+      'linear-gradient(transparent,rgba(5,5,5,.58) 34px,rgba(5,5,5,.68))',
     textAlign: 'left',
     pointerEvents: 'none',
   },
@@ -95,23 +116,17 @@ const css = stylex.create({
     color: '#c1bbb3',
     marginTop: 10,
     marginBottom: 0,
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'clip',
+    whiteSpace: 'pre-line',
   },
-  open: {
-    position: 'absolute',
-    inset: 0,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    cursor: 'pointer',
-    outlineOffset: -4,
+  top: {
+    position: 'relative',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 14,
   },
   badge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
     color: tokens.accent,
     backgroundColor: tokens.canvas,
     padding: 6,
@@ -120,16 +135,11 @@ const css = stylex.create({
     textTransform: 'uppercase',
     letterSpacing: '1px',
   },
-  bannerDescription: {
-    whiteSpace: { default: 'nowrap', '@media (max-width: 760px)': 'normal' },
-    fontSize: { default: 12.16, '@media (max-width: 760px)': 12.2 },
-    lineHeight: 1.48,
+  action: {
+    marginInlineStart: 'auto',
+    minWidth: 0,
+    backgroundColor: 'rgba(9,9,9,.65)',
   },
-  bannerOverlay: {
-    height: { default: '100%', '@media (max-width: 760px)': 300 },
-    bottom: 'auto',
-  },
-  action: { position: 'absolute', top: 16, right: 16 },
 });
 export function WorkCard({
   entry,
@@ -146,9 +156,13 @@ export function WorkCard({
     [focused, setFocused] = useState(false);
   const active = hovered || focused;
   return (
-    <Editable actions={entry.actions} label={entry.title} placement="inside">
+    <Editable
+      inCollection={!hero && !banner}
+      actions={entry.actions}
+      label={entry.title}
+    >
       <article
-        {...stylex.props(css.card, hero && css.hero, banner && css.banner)}
+        {...stylex.props(css.card, hero && css.hero)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onFocus={() => setFocused(true)}
@@ -165,64 +179,53 @@ export function WorkCard({
               active && css.active,
             )}
             src={entry.image.url}
+            srcSet={entry.image.srcSet}
+            sizes={
+              hero || banner
+                ? '(max-width: 760px) 100vw, 59vw'
+                : '(max-width: 760px) 100vw, 30vw'
+            }
             alt={entry.image.altText}
-            loading={hero ? 'eager' : 'lazy'}
+            loading={hero || banner ? 'eager' : 'lazy'}
           />
         )}
-        <div {...stylex.props(css.overlay, banner && css.bannerOverlay)} />
-        {onOpen === undefined ? (
-          <>
-            <div {...stylex.props(css.text, banner && css.bannerText)}>
-              <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>
-              <h2 {...stylex.props(css.title, banner && css.bannerTitle)}>
-                {entry.title}
-              </h2>
-              <p
-                {...stylex.props(
-                  css.description,
-                  banner && css.bannerDescription,
-                )}
+        <div {...stylex.props(css.overlay)} />
+
+        <div {...stylex.props(css.top, banner && css.bannerTop)}>
+          {entry.badge !== null && (
+            <span {...stylex.props(css.badge)}>{entry.badge}</span>
+          )}
+          {onOpen === undefined && entry.action !== null && (
+            <div {...stylex.props(css.action)}>
+              <ActionLink
+                href={entry.action.href}
+                external={entry.action.isExternal}
               >
-                {entry.description}
-              </p>
+                {entry.action.label}
+              </ActionLink>
             </div>
-            {entry.action !== null && (
-              <div {...stylex.props(css.action)}>
-                <ActionLink
-                  href={entry.action.href}
-                  external={entry.action.isExternal}
-                >
-                  {entry.action.label}
-                </ActionLink>
-              </div>
-            )}
-          </>
-        ) : (
-          <button
-            type="button"
-            {...stylex.props(css.open)}
-            aria-label={`Open ${entry.title}`}
-            data-entry-focus={entry.id + (hero ? '-hero' : '-card')}
-            onClick={(event) => onOpen(event.currentTarget)}
+          )}
+        </div>
+        <div {...stylex.props(css.text, banner && css.bannerText)}>
+          <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>
+          <h2 {...stylex.props(css.title, banner && css.bannerTitle)}>
+            {entry.title}
+          </h2>
+          <p
+            {...stylex.props(css.description, banner && css.bannerDescription)}
           >
-            <span {...stylex.props(css.text, banner && css.bannerText)}>
-              <span {...stylex.props(css.eyebrow)}>{entry.eyebrow}</span>
-              <span {...stylex.props(css.title, banner && css.bannerTitle)}>
-                {entry.title}
-              </span>
-              <span
-                {...stylex.props(
-                  css.description,
-                  banner && css.bannerDescription,
-                )}
-              >
-                {entry.description}
-              </span>
-            </span>
-          </button>
-        )}
-        {entry.badge !== null && (
-          <span {...stylex.props(css.badge)}>{entry.badge}</span>
+            {entry.description}
+          </p>
+          {entry.category != null && (
+            <p {...stylex.props(css.category)}>{entry.category}</p>
+          )}
+        </div>
+        {onOpen !== undefined && (
+          <EntryTrigger
+            entry={entry}
+            featured={hero || banner}
+            onOpen={onOpen}
+          />
         )}
       </article>
     </Editable>

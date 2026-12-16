@@ -59,3 +59,46 @@ it('shows separate practice facts and release actions, with a stable release anc
   CMS.args!.controls!.add();
   CMS.args!.controls!.addReleaseHeading();
 });
+
+it('keeps responsive images and their captions paired, with original URLs as fallbacks', () => {
+  const view = render(<MusicPage {...musicPageView} />);
+  expect(view.container.querySelectorAll('figcaption')).toHaveLength(0);
+  const practice = musicPageView.practice;
+  const release = musicPageView.releases[0]!;
+  view.rerender(
+    <MusicPage
+      {...musicPageView}
+      practice={{
+        ...practice,
+        image: {
+          ...practice.image,
+          caption: 'Practice photo',
+          srcSet: '/practice.webp 800w',
+        },
+      }}
+      releases={[
+        {
+          ...release,
+          image: {
+            ...release.image,
+            caption: 'Cover credit',
+            srcSet: '/cover.webp 480w',
+          },
+        },
+      ]}
+    />,
+  );
+  for (const [image, caption, candidates] of [
+    [practice.image, 'Practice photo', '/practice.webp 800w'],
+    [release.image, 'Cover credit', '/cover.webp 480w'],
+  ] as const) {
+    const element = screen.getByRole('img', { name: image.altText });
+    expect(element).toHaveAttribute('src', image.url);
+    expect(element).toHaveAttribute('srcset', candidates);
+    expect(element).toHaveAttribute('sizes');
+    const figure = element.closest('figure')!;
+    expect(
+      within(figure).getByText(caption, { selector: 'figcaption' }),
+    ).toBeVisible();
+  }
+});

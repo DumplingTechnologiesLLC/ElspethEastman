@@ -125,12 +125,47 @@ it('expires a rejected CMS mutation and returns to the same page after reauthent
   await dialog.getByRole('button', { name: 'Publish changes' }).click();
   await expect(page).toHaveURL('/login?returnTo=%2Fcms%2Fvoiceover');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Recover draft text from this tab')).toHaveCount(
+    0,
+  );
+  await page.reload();
   await page.getByLabel(/^Username/).fill('e2e-editor');
   await page.getByLabel(/^Password/).fill('e2e-only-password');
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Edit Tristana', exact: true }),
   ).toBeVisible();
+  await page.getByText('Recover draft text from this tab').click();
+  await expect(
+    page.getByRole('textbox', { name: 'Recovered draft text' }),
+  ).toHaveValue(/Expired edit/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  await login(page, false, '/cms/voiceover');
+  await expect(page.getByText('Recover draft text from this tab')).toHaveCount(
+    0,
+  );
+});
+
+it('stays on a public page when another tab has revoked the token', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  await other.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(other).toHaveURL('/login');
+  await page.goto('/press');
+  await expect
+    .poll(() =>
+      page.evaluate(() => sessionStorage.getItem('ElspethEastmanAuthToken')),
+    )
+    .toBeNull();
+  await stablePage(page);
+  await expect(page).toHaveURL('/press');
+  await expect(page.getByText('Session has expired')).toHaveCount(0);
 });
 
 it('keeps native release anchors when switching public and CMS modes', async ({

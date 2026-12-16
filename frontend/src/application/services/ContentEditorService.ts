@@ -240,6 +240,7 @@ export class ContentEditorService
     try {
       const input = {
         file,
+        ...(this.plan!.responsiveImage ? { responsive: true } : {}),
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
       };

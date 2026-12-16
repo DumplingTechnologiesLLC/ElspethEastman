@@ -1,9 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { InteriorLayout } from '../../ui/InteriorLayout/InteriorLayout.presentational';
+import { collectionLayout } from '../../ui/InteriorLayout/collectionLayout';
 import { PageIntro } from '../../ui/PageIntro/PageIntro.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { CoverageCard } from '../../ui/CoverageCard/CoverageCard.presentational';
+import { WorkCard } from '../../ui/WorkCard/WorkCard.presentational';
 import { WorkDetail } from '../../ui/WorkDetail/WorkDetail.presentational';
 import { Editable } from '../../ui/Editable/Editable.presentational';
 import { Button } from '../../ui/Controls/Controls.presentational';
@@ -11,16 +13,9 @@ import { tokens } from '../../ui/tokens.stylex';
 import { useEntryFocus } from '../../ui/useEntryFocus';
 import type { usePressPageState } from './usePressPageState';
 const css = stylex.create({
-  stack: { display: 'flex', flexDirection: 'column', gap: 14, outline: 'none' },
+  stack: { gap: 14, outline: 'none' },
   section: { display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(2,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
-    },
-    gap: 12,
-  },
+  grid: { gap: 12 },
   label: {
     fontFamily: tokens.sans,
     fontSize: 10.24,
@@ -38,10 +33,12 @@ const css = stylex.create({
   row: {
     display: 'grid',
     gridTemplateColumns: {
-      default: '90px minmax(0,1fr) auto',
-      '@media (max-width: 760px)': '44px minmax(0,1fr)',
+      default: '90px minmax(0,1fr) fit-content(30%)',
+      '@container (max-width: 600px)': 'minmax(44px, 18%) minmax(0,1fr)',
     },
-    gap: 18,
+    columnGap: 18,
+    rowGap: 6,
+    overflowWrap: 'anywhere',
     padding: '16px 2px',
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
@@ -63,7 +60,8 @@ const css = stylex.create({
     letterSpacing: '1.2px',
     textTransform: 'uppercase',
     color: tokens.copy,
-    gridColumn: { default: 'auto', '@media (max-width: 760px)': 2 },
+    gridColumn: { default: 'auto', '@container (max-width: 600px)': 2 },
+    textAlign: { default: 'right', '@container (max-width: 600px)': 'left' },
   },
   controls: { display: 'flex', flexWrap: 'wrap', gap: 8, paddingBlock: 12 },
   empty: {
@@ -126,14 +124,14 @@ export function PressPage({
             tabIndex={-1}
             role="region"
             aria-label="Coverage"
-            {...stylex.props(css.stack)}
+            {...stylex.props(collectionLayout.stack, css.stack)}
           >
             {featured !== null && (
               <>
                 <h2 {...stylex.props(css.label)}>Featured</h2>
-                <CoverageCard
+                <WorkCard
                   entry={featured}
-                  featured
+                  banner
                   onOpen={(button) => select(featured.id, button)}
                 />
               </>
@@ -143,7 +141,7 @@ export function PressPage({
               {...stylex.props(css.section)}
             >
               <CopyBlocks blocks={coverageHeading} sectionHeading />
-              <div {...stylex.props(css.grid)}>
+              <div {...stylex.props(collectionLayout.twoColumns, css.grid)}>
                 {entries.map((entry) => (
                   <CoverageCard
                     key={entry.id}
@@ -178,6 +176,7 @@ export function PressPage({
               <div {...stylex.props(css.table)}>
                 {appearances.map((row) => (
                   <Editable
+                    inCollection
                     key={row.id}
                     actions={row.actions}
                     label={row.title}

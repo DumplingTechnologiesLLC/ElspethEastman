@@ -245,6 +245,8 @@ it.each(cases)(
 it('updates registry metadata and keyed copy/image content from canonical responses', async () => {
   const { service, repository, site } = fixture();
   await service.load();
+  expect(site.updatePage).toHaveBeenCalledExactlyOnceWith(home.page);
+  site.updatePage.mockClear();
   const page = { ...home.page, title: 'Canonical title' };
   repository.metadata.mockResolvedValue({ ok: true, value: page });
   await service.metadata({

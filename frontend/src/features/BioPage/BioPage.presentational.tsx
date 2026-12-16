@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useState } from 'react';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { InteriorLayout } from '../../ui/InteriorLayout/InteriorLayout.presentational';
+import { collectionLayout } from '../../ui/InteriorLayout/collectionLayout';
 import { PageIntro } from '../../ui/PageIntro/PageIntro.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { Editable } from '../../ui/Editable/Editable.presentational';
@@ -9,31 +10,42 @@ import { Button } from '../../ui/Controls/Controls.presentational';
 import { tokens } from '../../ui/tokens.stylex';
 import external from '../../assets/design/macro-arrow.svg';
 import type { useBioPageState } from './useBioPageState';
+
+// The portrait fills the stacked column and takes 44% of the wide column.
+// Account for the 1.135x crop when selecting a source for high-density screens.
+const portraitSizes =
+  '(max-width: 760px) calc(113.5vw - 48px), (max-width: 1236px) 67vw, 30vw';
+
 const css = stylex.create({
-  stack: { display: 'flex', flexDirection: 'column', gap: 32 },
+  stack: { gap: 32 },
   feature: {
     display: 'grid',
     gridTemplateColumns: {
       default: '44% minmax(0,1fr)',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
     backgroundColor: tokens.surface,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: tokens.line,
-    minHeight: { default: 478.08, '@media (max-width: 760px)': 0 },
+    minHeight: { default: 478.08, '@container (max-width: 720px)': 0 },
   },
   figure: { margin: 0, minWidth: 0 },
   portraitFrame: {
-    height: { default: 476.08, '@media (max-width: 760px)': 410 },
+    containerType: 'size',
+    height: { default: 476.08, '@container (max-width: 720px)': 410 },
     overflow: 'hidden',
   },
   portrait: {
     display: 'block',
     width: '100%',
-    height: { default: 476.08, '@media (max-width: 760px)': 410 },
+    height: '100%',
     objectFit: 'cover',
-    objectPosition: 'center 67%',
+    // A landscape frame crops more of the top of the portrait.
+    objectPosition: {
+      default: 'center 67%',
+      '@container (min-aspect-ratio: 1/1)': 'center 36%',
+    },
     transform: 'scale(1.135)',
   },
   caption: {
@@ -47,7 +59,10 @@ const css = stylex.create({
     flexDirection: 'column',
     justifyContent: 'flex-end',
     gap: 14,
-    padding: { default: 54, '@media (max-width: 760px)': 20 },
+    padding: {
+      default: 'clamp(28px, 5.4cqi, 54px)',
+      '@container (max-width: 720px)': 20,
+    },
     minWidth: 0,
   },
   label: {
@@ -69,9 +84,9 @@ const css = stylex.create({
     display: 'grid',
     gridTemplateColumns: {
       default: '25% minmax(0,1fr)',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
-    gap: { default: 56, '@media (max-width: 760px)': 12 },
+    gap: { default: 56, '@container (max-width: 720px)': 12 },
     paddingBlock: 31.872,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
@@ -80,7 +95,7 @@ const css = stylex.create({
   chapterBody: { display: 'flex', flexDirection: 'column', gap: 12 },
   heading: {
     fontFamily: tokens.serif,
-    fontSize: { default: 38.4, '@media (max-width: 760px)': 27 },
+    fontSize: { default: 38.4, '@container (max-width: 720px)': 27 },
     lineHeight: 1.08,
     letterSpacing: '-.025em',
     fontWeight: 400,
@@ -96,11 +111,6 @@ const css = stylex.create({
     margin: 0,
   },
   current: {
-    display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(3,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
-    },
     gap: 1,
     backgroundColor: tokens.line,
     borderWidth: 1,
@@ -126,20 +136,14 @@ const css = stylex.create({
     margin: 0,
   },
   currentLink: {
+    maxWidth: '100%',
     fontFamily: tokens.sans,
     fontSize: 11,
     color: tokens.copy,
     textDecoration: 'none',
     ':hover': { color: tokens.accent },
   },
-  explore: {
-    display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(2,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
-    },
-    gap: 10,
-  },
+  explore: { gap: 10 },
   anchor: {
     boxSizing: 'border-box',
     minHeight: 116,
@@ -166,9 +170,10 @@ const css = stylex.create({
     },
   },
   anchorText: {
-    display: 'inline-flex',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0,1fr) auto',
+    minWidth: 0,
     alignItems: 'center',
-    justifyContent: 'space-between',
     width: '100%',
     gap: 10,
     transform: 'translateY(0)',
@@ -216,19 +221,17 @@ export function BioPage({
         stretchIntro
         intro={intro !== null && <PageIntro {...intro} fill />}
       >
-        <div {...stylex.props(css.stack)}>
+        <div {...stylex.props(collectionLayout.stack, css.stack)}>
           <section aria-label="Short biography" {...stylex.props(css.feature)}>
             {portrait !== null && (
-              <Editable
-                actions={portrait.actions}
-                label="portrait"
-                placement="inside"
-              >
+              <Editable actions={portrait.actions} label="portrait">
                 <figure {...stylex.props(css.figure)}>
                   <div {...stylex.props(css.portraitFrame)}>
                     <img
                       {...stylex.props(css.portrait)}
                       src={portrait.url}
+                      srcSet={portrait.srcSet}
+                      sizes={portraitSizes}
                       alt={portrait.altText}
                     />
                   </div>
@@ -262,6 +265,7 @@ export function BioPage({
             <div {...stylex.props(css.chapters)}>
               {chapters.map((row) => (
                 <Editable
+                  inCollection
                   key={row.id}
                   label={row.heading}
                   actions={row.actions}
@@ -299,13 +303,13 @@ export function BioPage({
           </section>
           <section aria-label="Current work" {...stylex.props(css.section)}>
             <CopyBlocks blocks={currentHeading} sectionHeading />
-            <div {...stylex.props(css.current)}>
+            <div {...stylex.props(collectionLayout.threeColumns, css.current)}>
               {current.map((row) => (
                 <Editable
+                  inCollection
                   key={row.id}
                   label={row.title}
                   actions={row.actions}
-                  placement="inside"
                 >
                   <article {...stylex.props(css.currentCard)}>
                     <p {...stylex.props(css.label)}>{row.eyebrow}</p>
@@ -352,7 +356,7 @@ export function BioPage({
           </section>
           <section aria-label="Explore the work" {...stylex.props(css.section)}>
             <CopyBlocks blocks={exploreHeading} sectionHeading />
-            <div {...stylex.props(css.explore)}>
+            <div {...stylex.props(collectionLayout.twoColumns, css.explore)}>
               {explore.map((row) => (
                 <a
                   key={row.id}
@@ -383,7 +387,7 @@ export function BioPage({
                         css.anchorActive,
                     )}
                   >
-                    {row.label}
+                    <span>{row.label}</span>
                     <img src={external} alt="" />
                   </span>
                 </a>
