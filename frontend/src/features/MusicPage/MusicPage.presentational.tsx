@@ -9,6 +9,12 @@ import { tokens } from '../../ui/tokens.stylex';
 import play from '../../assets/design/play.svg';
 import external from '../../assets/design/external-small.svg';
 import type { useMusicPageState } from './useMusicPageState';
+
+// InteriorLayout's padded 65% column reaches the 720px stacking breakpoint
+// at roughly 1236px. Both photos span the card while it is stacked.
+const stackedSizes =
+  '(max-width: 760px) calc(100vw - 42px), (max-width: 1236px) 59vw';
+
 const css = stylex.create({
   practiceLabel: {
     fontFamily: tokens.sans,
@@ -19,38 +25,46 @@ const css = stylex.create({
     color: tokens.secondary,
     margin: 0,
   },
-  section: { display: 'flex', flexDirection: 'column', gap: 16 },
+  section: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 16,
+    containerType: 'inline-size',
+    overflowWrap: 'anywhere',
+  },
   practice: {
     display: 'grid',
     gridTemplateColumns: {
-      default: '1fr 1fr',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      default: 'repeat(2,minmax(0,1fr))',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
-    minHeight: { default: 478.08, '@media (max-width: 760px)': 0 },
+    minHeight: { default: 478.08, '@container (max-width: 720px)': 0 },
     backgroundColor: tokens.surface,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: tokens.line,
-    overflow: 'hidden',
   },
   practiceBody: {
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'flex-end',
     gap: 14,
-    padding: { default: 38, '@media (max-width: 760px)': 20 },
+    padding: { default: 38, '@container (max-width: 720px)': 20 },
     minWidth: 0,
-    gridRow: { default: 1, '@media (max-width: 760px)': 2 },
-    paddingBottom: { default: 68, '@media (max-width: 760px)': 20 },
+    gridRow: { default: 1, '@container (max-width: 720px)': 2 },
+    paddingBottom: { default: 68, '@container (max-width: 720px)': 20 },
   },
   figure: { margin: 0, minWidth: 0 },
   practiceFigure: {
-    gridColumn: { default: 2, '@media (max-width: 760px)': 1 },
+    gridColumn: { default: 2, '@container (max-width: 720px)': 1 },
     gridRow: 1,
   },
   practiceImage: {
     position: 'relative',
-    height: { default: 446.2, '@media (max-width: 760px)': 300 },
+    height: {
+      default: 446.2,
+      '@container (max-width: 720px)': 'clamp(300px, 80cqi, 446px)',
+    },
     overflow: 'hidden',
   },
   caption: {
@@ -63,6 +77,8 @@ const css = stylex.create({
     overflowWrap: 'anywhere',
   },
   image: {
+    position: 'absolute',
+    inset: 0,
     width: '100%',
     height: '100%',
     objectFit: 'cover',
@@ -85,7 +101,10 @@ const css = stylex.create({
   practiceTitle: {
     fontFamily: tokens.serif,
     fontWeight: 400,
-    fontSize: { default: 77.76, '@media (max-width: 760px)': 54 },
+    fontSize: {
+      default: 'min(77.76px, calc(9cqi - 12px))',
+      '@container (max-width: 720px)': 'min(54px, 15cqi)',
+    },
     lineHeight: 0.92,
     letterSpacing: '-.04em',
     color: tokens.foreground,
@@ -93,7 +112,7 @@ const css = stylex.create({
   },
   description: {
     fontFamily: tokens.sans,
-    fontSize: { default: 12.8, '@media (max-width: 760px)': 12.4 },
+    fontSize: { default: 12.8, '@container (max-width: 720px)': 12.4 },
     lineHeight: 1.52,
     color: tokens.secondary,
     margin: 0,
@@ -129,14 +148,14 @@ const css = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 12,
-    paddingTop: { default: 0, '@media (max-width: 760px)': 32 },
+    paddingTop: { default: 0, '@container (max-width: 720px)': 32 },
     scrollMarginTop: 24,
   },
   release: {
     display: 'grid',
     gridTemplateColumns: {
       default: '34% minmax(0,1fr)',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
     minHeight: 210,
     backgroundColor: tokens.surface,
@@ -160,20 +179,19 @@ const css = stylex.create({
   },
   artwork: {
     position: 'relative',
-    height: { default: 208, '@media (max-width: 760px)': 220 },
-    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'flex-end',
+    minHeight: { default: 208, '@container (max-width: 720px)': 220 },
   },
   artworkTitle: {
-    position: 'absolute',
-    bottom: 18,
-    left: 18,
-    right: 18,
+    position: 'relative',
     fontFamily: tokens.serif,
     fontSize: 24.8,
     lineHeight: 1,
     whiteSpace: 'pre-line',
     color: tokens.foreground,
-    margin: 0,
+    margin: 18,
   },
   artworkScrim: {
     position: 'absolute',
@@ -186,22 +204,23 @@ const css = stylex.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 18,
-    padding: { default: '24px 28px', '@media (max-width: 760px)': 18 },
+    padding: { default: '24px 28px', '@container (max-width: 720px)': 18 },
     minWidth: 0,
   },
   details: { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 },
   title: {
     fontFamily: tokens.serif,
     fontWeight: 400,
-    fontSize: { default: 32, '@media (max-width: 760px)': 27 },
+    fontSize: { default: 32, '@container (max-width: 720px)': 27 },
     lineHeight: 1.03,
     letterSpacing: '-.64px',
     color: tokens.foreground,
     margin: 0,
   },
   releaseDescription: {
+    whiteSpace: 'pre-line',
     fontFamily: tokens.sans,
-    fontSize: { default: 11.52, '@media (max-width: 760px)': 12.2 },
+    fontSize: { default: 11.52, '@container (max-width: 720px)': 12.2 },
     lineHeight: 1.5,
     color: tokens.secondary,
     margin: 0,
@@ -272,6 +291,8 @@ export function MusicPage({
                     <img
                       {...stylex.props(css.image)}
                       src={practice.image.url}
+                      srcSet={practice.image.srcSet}
+                      sizes={stackedSizes + ', 30vw'}
                       alt={practice.image.altText}
                     />
                     <div {...stylex.props(css.scrim)} />
@@ -304,6 +325,8 @@ export function MusicPage({
                       <img
                         {...stylex.props(css.image)}
                         src={row.image.url}
+                        srcSet={row.image.srcSet}
+                        sizes={stackedSizes + ', 20vw'}
                         alt={row.image.altText}
                         loading="lazy"
                       />
