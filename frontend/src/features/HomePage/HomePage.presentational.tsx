@@ -199,6 +199,7 @@ export function HomePage({
             <Editable
               key={identity.id}
               label="identity label"
+              placement="inline"
               actions={identity.actions}
             >
               <span {...stylex.props(css.identityItem)}>
@@ -212,7 +213,7 @@ export function HomePage({
         </div>
         <div {...stylex.props(css.content)}>
           <div {...stylex.props(css.intro)}>
-            <CopyBlocks blocks={blocks} />
+            <CopyBlocks blocks={blocks} placement="stacked" />
           </div>
           <div {...stylex.props(css.contact)}>{contact}</div>
         </div>

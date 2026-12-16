@@ -484,6 +484,7 @@ it('edits shared copy, labels, facts, and fixed image uses through isolated form
     .getByRole('button', { name: 'Edit hero image', exact: true })
     .click();
   dialog = page.getByRole('dialog');
+  await chooseImage(dialog, 'tristana');
   await fill(dialog, {
     'Image alt text': 'Updated portrait alt',
     'Image caption': 'Portrait caption',
@@ -492,6 +493,9 @@ it('edits shared copy, labels, facts, and fixed image uses through isolated form
   await expect(
     page.getByRole('img', { name: 'Updated portrait alt' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Updated portrait alt' }),
+  ).toHaveAttribute('srcset', /\.webp 480w, .*\.webp 800w/);
   await page.goto('/cms/bio');
   await page.getByRole('button', { name: 'Add fact', exact: true }).click();
   dialog = page.getByRole('dialog');

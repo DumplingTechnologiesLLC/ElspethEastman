@@ -44,6 +44,18 @@ const css = stylex.create({
     },
     animationTimingFunction: 'ease-out',
   },
+  inlineWrapper: {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+    alignItems: 'center',
+    gap: 8,
+    padding: 4,
+  },
+  inlineGrip: { position: 'static', gridRow: 1, gridColumn: 1 },
+  inlineTools: { position: 'static', gridRow: 1, gridColumn: 3, gap: 4 },
+  stackedWrapper: { paddingTop: 48, paddingInline: 4, paddingBottom: 4 },
+  stackedGrip: { top: 4, bottom: 'auto', left: 4 },
+  touchButton: { width: 36, height: 36 },
   inside: { top: 2, right: 2 },
   button: {
     display: 'inline-flex',
@@ -97,7 +109,7 @@ export function Editable({
   readonly actions: EditableActions | null;
   readonly label: string;
   readonly children: ReactNode;
-  readonly placement?: 'above' | 'inside';
+  readonly placement?: 'above' | 'inside' | 'inline' | 'stacked';
 }) {
   const [side, setSide] = useState<'before' | 'after' | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
@@ -121,10 +133,15 @@ export function Editable({
   }, [busy]);
   if (actions === null) return children;
   const { order, disabled } = actions;
+  const inline = placement === 'inline';
+  const stacked = placement === 'stacked';
+  const buttonSize = (inline || stacked) && css.touchButton;
   return (
     <div
       {...stylex.props(
         css.wrapper,
+        inline && css.inlineWrapper,
+        stacked && css.stackedWrapper,
         side === 'before' && css.before,
         side === 'after' && css.after,
       )}
@@ -158,20 +175,32 @@ export function Editable({
     >
       {children}
       {order !== null && (
-        <span {...stylex.props(css.grip)} title="Drag to reorder">
+        <span
+          {...stylex.props(
+            css.grip,
+            inline && css.inlineGrip,
+            stacked && css.stackedGrip,
+            buttonSize,
+          )}
+          title="Drag to reorder"
+        >
           <img src={gripIcon} alt="" />
         </span>
       )}
       <div
         role="group"
         aria-label={`${label} editor controls`}
-        {...stylex.props(css.tools, placement === 'inside' && css.inside)}
+        {...stylex.props(
+          css.tools,
+          (placement === 'inside' || stacked) && css.inside,
+          inline && css.inlineTools,
+        )}
       >
         {order !== null && (
           <>
             <button
               type="button"
-              {...stylex.props(css.button)}
+              {...stylex.props(css.button, buttonSize)}
               aria-label={`Move ${label} up`}
               disabled={disabled || order.up === null}
               onClick={(event) => {
@@ -183,7 +212,7 @@ export function Editable({
             </button>
             <button
               type="button"
-              {...stylex.props(css.button)}
+              {...stylex.props(css.button, buttonSize)}
               aria-label={`Move ${label} down`}
               disabled={disabled || order.down === null}
               onClick={(event) => {
@@ -208,7 +237,7 @@ export function Editable({
         {actions.remove !== null && (
           <button
             type="button"
-            {...stylex.props(css.button, css.danger)}
+            {...stylex.props(css.button, buttonSize, css.danger)}
             disabled={disabled}
             onClick={(event) => {
               event.currentTarget.focus();
@@ -221,7 +250,7 @@ export function Editable({
         )}
         <button
           type="button"
-          {...stylex.props(css.button)}
+          {...stylex.props(css.button, buttonSize)}
           disabled={disabled}
           onClick={(event) => {
             event.currentTarget.focus();

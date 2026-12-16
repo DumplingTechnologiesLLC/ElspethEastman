@@ -73,17 +73,24 @@ export function CopyBlocks({
   blocks,
   sectionHeading = false,
   compact = false,
+  placement = 'above',
 }: {
   readonly blocks: readonly CopyBlockView[];
   readonly sectionHeading?: boolean;
   readonly compact?: boolean;
+  readonly placement?: 'above' | 'stacked';
 }) {
   return (
     <div {...stylex.props(css.group)}>
       {blocks.map((block) => {
         const Element = elements[block.kind];
         return (
-          <Editable key={block.key} label="text block" actions={block.actions}>
+          <Editable
+            placement={placement}
+            key={block.key}
+            label="text block"
+            actions={block.actions}
+          >
             <Element
               {...stylex.props(
                 treatments[block.kind],

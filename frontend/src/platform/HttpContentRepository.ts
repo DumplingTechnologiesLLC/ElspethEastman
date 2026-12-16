@@ -284,6 +284,7 @@ export class HttpContentRepository implements ContentRepository {
   upload: ContentRepository['upload'] = (input) => {
     const body = new FormData();
     body.append('file', input.file);
+    if (input.responsive) body.append('responsive', 'true');
     body.append('credit', input.credit);
     body.append('source_url', input.sourceUrl);
     return this.read(

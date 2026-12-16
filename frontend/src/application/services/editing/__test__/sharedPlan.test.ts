@@ -116,6 +116,15 @@ it('preserves an unchanged action and can replace or clear it independently', as
   });
 });
 
+it('requests responsive sources only for the Home hero', () => {
+  const images = [{ ...home.images[0]!, key: 'hero' }];
+  const hero = { type: 'image', key: 'hero' } as const;
+  expect(fixture({ ...home, images }).plan(hero)!.responsiveImage).toBe(true);
+  expect(
+    fixture().plan({ type: 'image', key: 'portrait' })!.responsiveImage,
+  ).toBe(false);
+});
+
 it('saves contextual image uses without exposing server asset objects or slot keys to editing', async () => {
   const { page, plan } = fixture();
   const image = plan({ type: 'image', key: 'portrait' })!;

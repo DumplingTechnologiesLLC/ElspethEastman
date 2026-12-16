@@ -89,6 +89,52 @@ class MediaUploadTests(TestCase):
                     self.assertEqual(stored.size, (8, 6))
         self.assertEqual(MediaAsset.objects.count(), 3)
 
+    def test_responsive_portrait_uses_oriented_pixels_and_keeps_native_size(self):
+        with Image.new("RGB", (900, 600), color="red") as image:
+            record, _ = self.publicly_retrieve(
+                encode_upload(image, "JPEG", exif=private_exif(6)), responsive="true",
+            )
+        small, native = record["sources"]
+        self.assertEqual(native, {"width": 600, "url": record["url"]})
+        self.assertEqual(small["width"], 480)
+        self.assertRegex(small["url"], r"^/media/uploads/[a-f0-9]{32}\.webp$")
+        response = self.client.get(small["url"])
+        with Image.open(BytesIO(b"".join(response.streaming_content))) as stored:
+            self.assertEqual(stored.size, (480, 720))
+            self.assertEqual(stored.format, "WEBP")
+            self.assertFalse(stored.getexif())
+
+    def test_large_portrait_limits_source_widths_and_preserves_transparency(self):
+        with Image.new("RGB", (2100, 1050), color="red") as image:
+            image.paste("blue", (1050, 0, 2100, 1050))
+            record, _ = self.publicly_retrieve(
+                encode_upload(image, "PNG", transparency=(255, 0, 0)), responsive=True,
+            )
+        self.assertEqual([item["width"] for item in record["sources"]], [480, 800, 1200, 1600, 2048])
+        for item in record["sources"]:
+            response = self.client.get(item["url"])
+            with Image.open(BytesIO(b"".join(response.streaming_content))) as stored:
+                self.assertEqual(stored.size, (item["width"], item["width"] // 2))
+                self.assertEqual(stored.getpixel((0, 0))[3], 0)
+                self.assertEqual(stored.getpixel((stored.width - 1, 0))[3], 255)
+
+    def test_small_ordinary_and_over_budget_images_skip_derivatives(self):
+        self.assertNotIn("sources", self.upload(image_file(), responsive=True).json())
+        with Image.new("RGB", (800, 800)) as image:
+            self.assertNotIn("sources", self.upload(encode_upload(image, "PNG")).json())
+            with patch("portfolio.services.responsive_images.MAX_VARIANT_BYTES", 1):
+                record, _ = self.publicly_retrieve(encode_upload(image, "PNG"), responsive=True)
+                self.assertNotIn("sources", record)
+        self.assertEqual(len(list(self.root.rglob("*.*"))), 3)
+
+    def test_failed_save_removes_all_generated_portrait_files(self):
+        with Image.new("RGB", (900, 600)) as image:
+            with patch.object(MediaAsset, "save", side_effect=RuntimeError("Database unavailable")):
+                with self.assertRaisesMessage(RuntimeError, "Database unavailable"):
+                    self.upload(encode_upload(image, "JPEG"), responsive=True)
+        self.assertEqual(list(self.root.rglob("*.*")), [])
+        self.assertFalse(MediaAsset.objects.exists())
+
     def test_optional_attribution_defaults_and_generated_names_do_not_overwrite(self):
         first, second = self.upload(image_file()).json(), self.upload(image_file()).json()
         self.assertEqual(first["credit"], "")

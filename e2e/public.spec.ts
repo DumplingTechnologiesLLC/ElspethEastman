@@ -1,4 +1,4 @@
-import { it, expect, aggregate, stablePage } from './fixtures.ts';
+import { it, expect, aggregate, login, stablePage } from './fixtures.ts';
 it.each([
   ['', 'A distinctive voice'],
   ['voiceover', 'Voiceover'],
@@ -25,6 +25,72 @@ it.each([
     ).toHaveCount(0);
   }),
 );
+it('opens the first Home identity without publishing a neighboring move', async ({
+  page,
+  hasTouch,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const before = (await aggregate(page, 'home')).eyebrows;
+  const edit = page
+    .getByRole('button', { name: 'Edit identity label' })
+    .first();
+  if (hasTouch) await edit.tap();
+  else await edit.click();
+  await expect(page.getByRole('dialog').getByLabel(/^Label/)).toHaveValue(
+    'Voice actor',
+  );
+  expect((await aggregate(page, 'home')).eyebrows).toEqual(before);
+});
+
+it('fits Home labels above the intro and loads one responsive portrait', async ({
+  page,
+}) => {
+  const home = await aggregate(page, 'home');
+  const last = 'M'.repeat(200);
+  const labels = [
+    'Voice Director',
+    'Session Vocalist',
+    'Content Creator',
+    'Music Producer',
+    last,
+  ];
+  await page.route('**/api/v2/pages/' + home.page.id + '/', (route) =>
+    route.fulfill({
+      json: {
+        ...home,
+        eyebrows: [
+          ...home.eyebrows,
+          ...labels.map((label, i) => ({
+            ...home.eyebrows[0]!,
+            label,
+            id: crypto.randomUUID(),
+            sort_order: home.eyebrows.length + i,
+          })),
+        ],
+      },
+    }),
+  );
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/static/portfolio/v1/home')) requests.push(path);
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await stablePage(page);
+  expect(requests).toEqual([expect.stringMatching(/home-\d+\.webp$/)]);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const label = (await page.getByText(last, { exact: true }).boundingBox())!;
+  const intro = (await page
+    .getByRole('heading', { name: /A distinctive voice/ })
+    .boundingBox())!;
+  expect(label.y + label.height).toBeLessThan(intro.y);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(768);
+});
+
 it('navigates through the responsive menu and restores toggle focus with Escape', async ({
   page,
 }) => {

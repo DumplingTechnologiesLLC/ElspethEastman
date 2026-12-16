@@ -17,6 +17,20 @@ seed = import_module("portfolio.migrations.0006_seed_renderer_defaults")
 
 
 class StartupContentTests(TestCase):
+    def test_home_portrait_sources_match_the_bundled_webp_files(self):
+        page = Page.objects.get(kind=PageKind.HOME)
+        content = self.client.get(f"/api/v2/pages/{page.public_id}/").json()
+        hero = next(slot for slot in content["images"] if slot["key"] == "hero")
+        sources = hero["image"]["asset"]["sources"]
+        self.assertEqual([item["width"] for item in sources], [480, 800, 1200, 1600, 2048])
+        for item in sources:
+            name = f"portfolio/v1/home-{item['width']}.webp"
+            self.assertTrue(item["url"].endswith(name))
+            with Image.open(finders.find(name)) as image:
+                self.assertEqual(image.format, "WEBP")
+                self.assertEqual(image.width, item["width"])
+                self.assertEqual(image.height, round(image.width * 4096 / 2731))
+
     def test_migrations_initialize_every_public_aggregate_without_upload_storage(self):
         self.assertEqual(Page.objects.count(), 6)
         for page in Page.objects.all():
