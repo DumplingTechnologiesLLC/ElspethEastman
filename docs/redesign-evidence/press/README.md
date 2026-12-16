@@ -1,7 +1,9 @@
 # Press visual evidence
 
-Compared Press desktop (244:1115), mobile (343:1624), and selected layouts with local Storybook in pinned Playwright Chromium on macOS. Desktop/mobile collection and selected-detail captures are included. Every image decoded; checks.json records viewport geometry and no browser page errors.
+The desktop (244:1115) and mobile (343:1624) Press frames are the design references. The captures show the current collection at desktop, tablet (768 px), and mobile widths and selected detail on desktop and mobile. The images were captured from Storybook with pinned Playwright Chromium on macOS. checks.json records image dimensions, viewport geometry and browser errors.
 
-The same canonical coverage record supplies its card, promoted hero, and selected detail. Figma selected frames contain inconsistent sample imagery/titles; the implementation follows the local TDD ownership rule and retains the selected record's actual image, metadata, and action. The CMS Press hero sample also copies Streaming; the public coverage identity is authoritative.
+One coverage record supplies its card, featured banner, and selected detail. All three show the saved category when present. The banner shares the expanding layout used on Streaming. The selected view uses the record’s own image, metadata, and action where the Figma samples differ.
 
-Five unmodified Figma coverage assets remain dynamic props. CSS provides grayscale/color hover and keyboard focus motion. Coverage opens loaded detail, while optional appearance URLs remain safe external links. Tests cover selection, recreation of the originating trigger, complete CMS membership, and independent appearances at 100% runtime coverage.
+The coverage grid switches to one column when the content area is 720 px wide or narrower. At 600 px or narrower the appearance format moves below the title. The title remains a link when the editor supplies a URL.
+
+Closing detail restores focus to the original banner or card. If the editor removed the feature in detail, focus returns to the surviving card for the same record.
