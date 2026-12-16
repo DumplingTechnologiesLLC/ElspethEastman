@@ -1,5 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import closeIcon from '../../assets/design/close.svg';
 import { IconButton } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
@@ -52,6 +58,19 @@ const css = stylex.create({
     textTransform: 'uppercase',
   },
 });
+// The native backdrop, dialog border and scrollbar all target the dialog.
+function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < left ||
+    event.clientX >= right ||
+    event.clientY < top ||
+    event.clientY >= bottom
+  );
+}
+
 export interface DialogProps {
   readonly title: string;
   readonly context: string;
@@ -67,6 +86,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const startedOutside = useRef(false);
   const id = useId();
   useEffect(() => {
     const dialog = ref.current!;
@@ -89,8 +109,18 @@ export function Dialog({
         event.preventDefault();
         if (dismissible) onClose();
       }}
+      onPointerDown={(event) => {
+        startedOutside.current =
+          dismissible && event.button === 0 && onBackdrop(event);
+      }}
+      onPointerCancel={() => {
+        startedOutside.current = false;
+      }}
       onClick={(event) => {
-        if (dismissible && event.target === event.currentTarget) onClose();
+        // A drag across the dialog boundary also generates a click on the dialog.
+        const dismiss = startedOutside.current && onBackdrop(event);
+        startedOutside.current = false;
+        if (dismissible && dismiss) onClose();
       }}
     >
       <div {...stylex.props(css.body)}>

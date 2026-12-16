@@ -79,6 +79,7 @@ it('blocks all dismissal paths during publication and deletion, then allows canc
   fireEvent.click(dismiss);
   expect(close).toBeDisabled();
   fireEvent.click(close);
+  fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
   expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
     false,
@@ -87,6 +88,7 @@ it('blocks all dismissal paths during publication and deletion, then allows canc
     <ContentEditor {...editorView} saving confirmingDelete cancel={cancel} />,
   );
   expect(close).toBeDisabled();
+  fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
   expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
     false,
