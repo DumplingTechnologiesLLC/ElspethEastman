@@ -156,7 +156,11 @@ export function WorkCard({
     [focused, setFocused] = useState(false);
   const active = hovered || focused;
   return (
-    <Editable actions={entry.actions} label={entry.title}>
+    <Editable
+      inCollection={!hero && !banner}
+      actions={entry.actions}
+      label={entry.title}
+    >
       <article
         {...stylex.props(css.card, hero && css.hero)}
         onMouseEnter={() => setHovered(true)}
