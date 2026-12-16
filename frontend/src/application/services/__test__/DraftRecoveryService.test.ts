@@ -57,6 +57,8 @@ it('drops an obsolete backup when the browser cannot store further changes', () 
   expect(backup.getSnapshot()).toBeNull();
 });
 
+const nextLoad = () => new DraftRecoveryService(sessionStorage).getSnapshot();
+
 it('clears the tab backup on discard and credential expiry', async () => {
   const ports = fixturePorts();
   const page = aHomeDTO();
@@ -69,7 +71,6 @@ it('clears the tab backup on discard and credential expiry', async () => {
   });
   await services.page(page.page.id).load();
   const editor = services.editor(page.page.id);
-  const nextLoad = () => new DraftRecoveryService(sessionStorage).getSnapshot();
   editor.open({ type: 'settings' });
   editor.change(Key.Title, 'Unpublished text');
   expect(nextLoad()).toContain('Unpublished text');
