@@ -3,12 +3,12 @@ import { Portfolio } from './Portfolio.presentational';
 import { PageKind } from '../../domain/models/Page';
 const noop = () => {};
 export const portfolioView = {
-  check: { paused: false, verification: undefined, retry: async () => {} },
   path: '/',
   screen: 'page',
   editor: false,
   authenticated: false,
   pageId: '00000000-0000-4000-8000-000000000001',
+  check: { paused: false, verification: undefined, retry: async () => {} },
   pageKind: PageKind.Home,
   title: 'Elspeth Eastman',
   homeHref: '/',

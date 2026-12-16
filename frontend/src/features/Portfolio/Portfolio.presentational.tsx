@@ -177,12 +177,12 @@ function intercepted(event: MouseEvent<HTMLAnchorElement>): boolean {
   );
 }
 export function Portfolio({
-  check,
   path,
   screen,
   editor,
   authenticated,
   pageKind,
+  check,
   title,
   homeHref,
   links,

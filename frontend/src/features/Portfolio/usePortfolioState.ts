@@ -36,12 +36,12 @@ export function usePortfolioState({ services }: PortfolioWiring) {
           ? 'authenticating'
           : route.type;
   return {
-    check,
     path: state.path,
     screen,
     editor,
     authenticated: state.authenticated,
     pageId: selected?.id ?? '',
+    check,
     pageKind: selected?.kind ?? null,
     title:
       selected === null

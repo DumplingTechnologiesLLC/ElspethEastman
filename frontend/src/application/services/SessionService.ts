@@ -95,15 +95,13 @@ export class SessionService extends Store<SessionState> implements Session {
       }
       valid = reply.status === 200 && reply.data!.isAuthenticated;
     }
+    this.patch({ verification: valid ? 'verified' : undefined });
     const wasAuthenticated = this.getSnapshot().authenticated;
     if (wasAuthenticated && !valid) {
       this.expire(this.getSnapshot().path);
       return;
     }
-    this.patch({
-      authenticated: valid,
-      verification: valid ? 'verified' : undefined,
-    });
+    this.patch({ authenticated: valid });
     if (!valid && this.getSnapshot().path.startsWith('/cms'))
       this.replace(
         `/login?returnTo=${encodeURIComponent(cmsReturnTo(this.getSnapshot().path))}`,
