@@ -5,17 +5,15 @@ import json
 import os
 from pathlib import Path
 import runpy
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.http import HttpRequest
 from django.test import SimpleTestCase, TestCase, override_settings
-from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from core import admin, mixins, views
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
-from core.serializers import SkillsSerializer
 
 
 class DomainTests(TestCase):
@@ -39,15 +37,6 @@ class DomainTests(TestCase):
         project.save()
         self.assertEqual(project.uuid, 99)
         self.assertEqual(str(project), 'Project')
-
-    def test_skills_validation_requires_every_field(self):
-        valid = {'game_development': 'Games', 'streaming': 'Streams', 'voice_acting': 'Voice'}
-        serializer = SkillsSerializer()
-        for key in valid:
-            for value in [None, '']:
-                with self.subTest(key=key, value=value), self.assertRaises(Exception):
-                    serializer.validate({**valid, key: value})
-        self.assertEqual(serializer.validate(valid), valid)
 
     def test_resend_admin_action_and_no_selection(self):
         contacts = [Contact(name='A'), Contact(name='B')]
@@ -81,25 +70,43 @@ class ApiContractTests(TestCase):
             'game_development', 'Game Development', 'streaming', 'Streaming', 'voice_acting', 'Voice Acting',
         })
 
-    def test_skills_update_validation_and_missing_required_fields(self):
-        valid = {'game_development': 'Games', 'streaming': 'Streams', 'voice_acting': 'Voice'}
-        self.assertEqual(self.send('patch', '/api/skills/', {}).status_code, 400)
-        response = self.send('patch', '/api/skills/', valid)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), valid)
+    def test_authenticated_legacy_editor_cannot_change_the_archive(self):
+        skills = Skills.objects.create(game_development='Games', streaming='Streams', voice_acting='Voice')
+        project = Project.objects.create(title='Project', src='video')
+        studio = Affiliations.objects.create(affiliation='Studio')
+        credit = Experience.objects.create(category=Experience.VOICE_CREDITS, credit='Credit')
+        project_data = {'title': 'Edited', 'src': 'new'}
+        studio_data = {'affiliation': 'Edited', 'link': ''}
+        credit_data = {'category': credit.category, 'credit': 'Edited', 'year': 2026, 'tba': False}
+        skills_data = {'game_development': 'New games', 'streaming': 'New streams', 'voice_acting': 'New voice'}
 
-    def test_projects_crud_and_bulk_validation(self):
-        self.assertEqual(self.send('post', '/api/projects/list/', {}).status_code, 400)
-        response = self.send('post', '/api/projects/list/', {'title': 'New project', 'src': 'video'})
-        self.assertEqual(response.status_code, 200)
-        project = response.json()['project']
-        self.assertEqual(self.send('patch', '/api/projects/list/batch_update/', [{**project, 'title': ''}]).status_code, 400)
-        self.assertEqual(self.send('patch', '/api/projects/list/batch_update/', [{**project, 'title': 'Updated'}]).status_code, 200)
-        self.assertEqual(Project.objects.get(public_id=project['id']).title, 'Updated')
-        self.assertEqual(self.send('patch', f'/api/projects/list/{project["id"]}/', {'title': '', 'src': ''}).status_code, 400)
-        self.assertEqual(self.send('patch', f'/api/projects/list/{project["id"]}/', {'title': 'Detail', 'src': 'new'}).status_code, 200)
-        self.assertEqual(self.send('delete', f'/api/projects/list/{project["id"]}/').status_code, 200)
-        self.assertFalse(Project.objects.filter(public_id=project['id']).exists())
+        def archive():
+            return [list(model.objects.order_by('pk').values())
+                    for model in (Skills, Project, Affiliations, Experience)]
+
+        before = archive()
+        cases = [
+            ('patch', '/api/skills/', skills_data, 405),
+            ('patch', f'/api/skills/{skills.public_id}/', skills_data, 410),
+            ('post', '/api/projects/list/', project_data, 405),
+            ('patch', '/api/projects/list/batch_update/', [{'id': str(project.public_id), **project_data}], 410),
+            ('patch', f'/api/projects/list/{project.public_id}/', project_data, 410),
+            ('put', f'/api/projects/list/{project.public_id}/', project_data, 410),
+            ('delete', f'/api/projects/list/{project.public_id}/', None, 410),
+            ('post', '/api/affiliations/', studio_data, 405),
+            ('patch', f'/api/affiliations/{studio.public_id}/', studio_data, 405),
+            ('delete', f'/api/affiliations/{studio.public_id}/', None, 405),
+            ('post', '/api/experience/', credit_data, 405),
+            ('patch', f'/api/experience/{credit.public_id}/', credit_data, 405),
+            ('delete', f'/api/experience/{credit.public_id}/', None, 405),
+        ]
+        for method, path, data, expected in cases:
+            with self.subTest(method=method, path=path):
+                response = self.send(method, path, data)
+                self.assertEqual(response.status_code, expected)
+                self.assertIn('/cms', response.json()['detail'])
+                self.assertTrue(set(response['Allow'].split(', ')) <= {'GET', 'HEAD', 'OPTIONS'})
+                self.assertEqual(archive(), before)
 
     def test_project_pagination_validates_query(self):
         response = self.client.get('/api/projects/paginated/')
@@ -109,32 +116,20 @@ class ApiContractTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.content, b'Page must be an integer')
 
-    def test_affiliation_crud_validation_and_list(self):
-        self.assertEqual(self.client.get('/api/affiliations/').status_code, 200)
-        self.assertEqual(self.send('post', '/api/affiliations/', {}).status_code, 400)
-        response = self.send('post', '/api/affiliations/', {'affiliation': 'New studio', 'link': ''})
-        affiliation = response.json()
-        path = f'/api/affiliations/{affiliation["id"]}/'
-        self.assertEqual(self.send('patch', path, {'affiliation': ''}).status_code, 400)
-        self.assertEqual(self.send('patch', path, {'affiliation': 'Edited studio', 'link': 'https://example.invalid'}).status_code, 200)
-        self.assertEqual(self.send('delete', path).status_code, 200)
-        self.assertFalse(Affiliations.objects.filter(public_id=affiliation['id']).exists())
+    def test_legacy_affiliation_list_and_detail_still_use_public_ids(self):
+        studio = Affiliations.objects.create(affiliation='Studio', link='https://example.invalid')
+        expected = {'id': str(studio.public_id), 'affiliation': studio.affiliation, 'link': studio.link}
+        self.assertIn(expected, self.client.get('/api/affiliations/').json())
+        self.assertEqual(self.client.get(f'/api/affiliations/{studio.public_id}/').json(), expected)
+        self.assertEqual(self.client.get(f'/api/affiliations/{studio.pk}/').status_code, 404)
 
-    def test_experience_crud_and_all_year_formats(self):
-        data = {'category': Experience.VOICE_CREDITS, 'credit': 'Credit', 'year': None, 'link': '', 'tba': False}
-        self.assertEqual(self.send('post', '/api/experience/', {}).status_code, 400)
-        response = self.send('post', '/api/experience/', data)
-        experience = response.json()['object']
-        self.assertEqual(experience['year'], '')
-        path = f'/api/experience/{experience["id"]}/'
-        self.assertEqual(self.client.get(path).json(), experience)
-        self.assertEqual(self.send('patch', path, {}).status_code, 400)
-        response = self.send('patch', path, {**data, 'year': 2026})
-        self.assertEqual(response.json()['object']['year'], '(2026)')
-        response = self.send('patch', path, {**data, 'tba': True})
-        self.assertEqual(response.json()['object']['year'], '(TBA)')
-        self.assertEqual(self.send('delete', path).status_code, 200)
-        self.assertFalse(Experience.objects.filter(public_id=experience['id']).exists())
+    def test_legacy_credit_groups_and_details_keep_all_year_formats(self):
+        for year, tba, label in [(None, False, ''), (2026, False, '(2026)'), (None, True, '(TBA)')]:
+            credit = Experience.objects.create(category=Experience.VOICE_CREDITS, credit='Credit', year=year, tba=tba)
+            detail = self.client.get(f'/api/experience/{credit.public_id}/').json()
+            self.assertEqual(detail['year'], label)
+            self.assertEqual(detail['id'], str(credit.public_id))
+            self.assertIn(detail, self.client.get('/api/experience/').json()[credit.category])
 
     def test_session_validation_and_missing_logout(self):
         self.assertTrue(self.send('post', '/api/session/').json()['isAuthenticated'])
@@ -183,26 +178,6 @@ class ApiContractTests(TestCase):
         with patch.object(views.ContactViewSet, 'get_queryset', return_value=contacts):
             response = views.ContactViewSet.as_view({'get': 'list'})(request)
         self.assertEqual(response.data[0]['name'], 'Visitor')
-
-    def test_explicit_put_handlers_require_patch(self):
-        for view in [views.SkillViewSet, views.ProjectViewSet, views.AffiliationViewSet, views.ExperienceViewSet]:
-            with self.subTest(view=view), self.assertRaises(MethodNotAllowed):
-                view().put(APIRequestFactory().put('/'))
-
-    def test_project_patch_handler_accepts_its_object_lookup_and_rejects_invalid_data(self):
-        project = Project.objects.create(title='Original', src='video')
-        view = views.ProjectViewSet()
-        view.format_kwarg = None
-        view.request = APIRequestFactory().patch('/')
-        view.get_object = Mock(return_value=project)
-        for data, status in [({'title': '', 'src': ''}, 400), ({'title': 'Updated', 'src': 'new'}, 200)]:
-            view.request.data = data
-            response = view.patch(view.request, project.id)
-            self.assertEqual(response.status_code, status)
-
-    def test_legacy_missing_bulk_item_error_remains_characterized(self):
-        with self.assertRaises(UnboundLocalError):
-            self.send('patch', '/api/projects/list/batch_update/', [{'id': 999999, 'title': 'Missing', 'src': 'video'}])
 
     def test_authenticated_client_renders_with_a_session(self):
         request = APIRequestFactory().get('/cms')

@@ -2,7 +2,7 @@ from portfolio.views.spa import RegisteredPageClient
 from core.views import (
     Client, ContactViewSet, ExperienceViewSet, FooterViewSet,
     PaginatedProjectViewSet, ProjectViewSet, SkillViewSet,
-    AffiliationViewSet,  logout_view, session_view
+    AffiliationViewSet, RetiredContentWrite, logout_view, session_view
 )
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework import routers
@@ -29,6 +29,9 @@ urlpatterns = [
         path('logout/', logout_view, name='api-logout'),
         path('', session_view, name='api-session'),
     ])),
+    path('api/projects/list/batch_update/', RetiredContentWrite.as_view()),
+    path('api/projects/list/<uuid:pk>/', RetiredContentWrite.as_view()),
+    path('api/skills/<uuid:pk>/', RetiredContentWrite.as_view()),
     path("api/", include(router.urls)),
     path('', Client.as_view(), name="client"),
     path('cms/<slug:slug>/', RegisteredPageClient.as_view(), name='registered-cms-slash'),

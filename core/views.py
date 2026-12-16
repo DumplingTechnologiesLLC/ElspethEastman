@@ -3,10 +3,9 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from django.db import DatabaseError
-from django.db.models import Max
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render
 from django.core.paginator import Paginator
 from django.views import View
 from django.core.mail import send_mail
@@ -18,14 +17,14 @@ from django.utils.crypto import salted_hmac
 
 from rest_framework import viewsets, status, mixins
 from rest_framework.exceptions import MethodNotAllowed
-from rest_framework.decorators import action
+from rest_framework.views import APIView
 from rest_framework.response import Response
 from core.contact_quota import QuotaExceeded, contact_client_key, reserve_contact_submission
 from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
 from core.serializers import (
-    AffiliationSerializer, ContactSerializer, ExperienceSerializer, ExperienceCreationSerializer,
+    AffiliationSerializer, ContactSerializer, ExperienceSerializer,
     FooterStatSerializer, ProjectSerializer, SkillsSerializer
 )
 
@@ -106,24 +105,31 @@ class ContactViewSet(
         )
 
 
-class SkillViewSet(
-    ProtectCUDWithTokenMixin,
-    mixins.ListModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.UpdateModelMixin,
-    viewsets.GenericViewSet
-):
+RETIRED_EDITOR = 'This editor is retired. Copy your changes, then reopen /cms to edit the live site.'
+
+
+class LegacyContentViewSet(ProtectCUDWithTokenMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Keep historical reads for reconciliation and reject saves from old tabs."""
+
+    http_method_names = ('get', 'head', 'options')
+
+    def http_method_not_allowed(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method, detail=RETIRED_EDITOR)
+
+
+class RetiredContentWrite(ProtectCUDWithTokenMixin, APIView):
+    """Return JSON to old editors for URLs that have no archived read operation."""
+
+    def http_method_not_allowed(self, request, *args, **kwargs):
+        return Response({'detail': RETIRED_EDITOR}, status=status.HTTP_410_GONE)
+
+
+class SkillViewSet(LegacyContentViewSet):
     model = Skills
     serializer_class = SkillsSerializer
 
-    def get_queryset(self):
-        return self.model.objects.first()
-
-    def put(self, request,):
-        raise MethodNotAllowed('PUT', detail='Use Patch')
-
     def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
+        skills = self.model.objects.first()
         lookup = {}
         for field in self.model._meta.fields:
             if field.name in ('id', 'public_id'):
@@ -140,95 +146,14 @@ class SkillViewSet(
             lookup[field.name] = title_case_field
             lookup[title_case_field] = field.name
         return Response({
-            'data': self.get_serializer(queryset).data,
+            'data': self.get_serializer(skills).data,
             'lookup': lookup
         })
 
-    def patch(self, request, *args, **kwargs):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        item = self.get_queryset()
-        serializer = self.get_serializer(data=request.data, instance=item)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        item = serializer.save()
-        return Response(self.get_serializer(item).data)
 
-
-class ProjectViewSet(
-        ProtectCUDWithTokenMixin,
-        mixins.ListModelMixin,
-        mixins.CreateModelMixin,
-        mixins.UpdateModelMixin,
-        mixins.DestroyModelMixin,
-        viewsets.GenericViewSet):
-    model = Project
+class ProjectViewSet(LegacyContentViewSet):
     serializer_class = ProjectSerializer
-
-    def get_queryset(self):
-        return Project.objects.all().order_by('-uuid')
-
-    @action(detail=False, methods=['PATCH'], name='Update a group of projects at once')
-    def batch_update(self, request):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        validated_serializers = []
-        for item in request.data:
-            try:
-                django_item = self.model.objects.get(public_id=item['id'])
-            except Project.DoesNotExist:
-                return Response({
-                    'error': f'An item with id "{django_item.get("id", None)}" called "{django_item.get("title", "Title not found")}" does not exist'},
-                    status=status.HTTP_404_NOT_FOUND)
-            serializer = self.get_serializer(django_item, data=item)
-            if not serializer.is_valid():
-                return Response({
-                    'error': 'There was a problem with your submission.',
-                    'errors': serializer.errors,
-                    'id': item.get('id')
-                }, status=status.HTTP_400_BAD_REQUEST)
-            validated_serializers.append(serializer)
-        for serializer in validated_serializers:
-            serializer.save()
-        return Response({'message': 'Success, all projects updated'})
-
-    def put(self, request,):
-        raise MethodNotAllowed('PUT', detail='Use Patch')
-
-    def destroy(self, request, pk):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        project = get_object_or_404(Project, public_id=pk)
-        project.delete()
-        return Response({'message': 'Success'})
-
-    def create(self, request, *args, **kwargs):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        serializer = self.get_serializer(data=request.data)
-        if not serializer.is_valid():
-            return Response({
-                'error': 'There was a problem with your submission',
-                'errors': serializer.errors,
-                'id': -1}, status=status.HTTP_400_BAD_REQUEST)
-        project = serializer.save()
-        project.uuid = Project.objects.aggregate(Max('uuid'))['uuid__max']
-        project.save()
-        return Response({'message': "Success", 'project': self.get_serializer(project).data})
-
-    def patch(self, request, pk,):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        project = self.get_object(pk)
-        serializer = self.get_serializer(project, data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        item = serializer.save()
-        return Response(self.get_serializer(item).data)
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        return Response(self.get_serializer(queryset, many=True).data,)
+    queryset = Project.objects.order_by('-uuid')
 
 
 class PaginatedProjectViewSet(
@@ -281,114 +206,20 @@ class FooterViewSet(
         return Response(response_data)
 
 
-class AffiliationViewSet(
-    ProtectCUDWithTokenMixin,
-    mixins.ListModelMixin,
-    mixins.CreateModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.DestroyModelMixin,
-    viewsets.GenericViewSet
-):
+class AffiliationViewSet(mixins.RetrieveModelMixin, LegacyContentViewSet):
     serializer_class = AffiliationSerializer
-    model = Affiliations
-
-    def get_queryset(self):
-        return Affiliations.objects.all().order_by("id")
-
-    def put(self, request,):
-        raise MethodNotAllowed('PUT', detail='Use Patch')
-
-    def destroy(self, request, pk):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        project = get_object_or_404(Affiliations, public_id=pk)
-        project.delete()
-        return Response({'message': 'Success'})
-
-    def create(self, request, *args, **kwargs):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        serializer = self.get_serializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        project = serializer.save()
-        return Response(self.get_serializer(project).data)
-
-    def patch(self, request, pk,):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        affiliation = get_object_or_404(Affiliations, public_id=pk)
-        serializer = self.get_serializer(affiliation, data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        item = serializer.save()
-        return Response(self.get_serializer(item).data)
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        return Response(self.get_serializer(queryset, many=True).data,)
+    queryset = Affiliations.objects.order_by('id')
 
 
-class ExperienceViewSet(
-        ProtectCUDWithTokenMixin,
-        mixins.ListModelMixin,
-        mixins.CreateModelMixin,
-        mixins.RetrieveModelMixin,
-        mixins.DestroyModelMixin,
-        viewsets.GenericViewSet):
+class ExperienceViewSet(mixins.RetrieveModelMixin, LegacyContentViewSet):
     serializer_class = ExperienceSerializer
-    creation_serializer = ExperienceCreationSerializer
-    model = Experience
-
-    def get_queryset(self):
-        groups = {}
-        for choice in self.model.CHOICES:
-            groups[choice[0]] = self.model.objects.filter(category=choice[0])
-        return groups
+    queryset = Experience.objects.all()
 
     def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        serialized_groups = {}
-        for category, qs in queryset.items():
-            serialized_groups[category] = self.get_serializer(
-                qs, many=True).data
-        return Response(serialized_groups)
-
-    def retrieve(self, request, pk=None):
-        queryset = self.model.objects.all()
-        exp = get_object_or_404(queryset, public_id=pk)
-        serializer = self.get_serializer(exp)
-        return Response(serializer.data)
-
-    def patch(self, request, pk,):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        project = get_object_or_404(self.model, public_id=pk)
-        serializer = self.creation_serializer(project, data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        item = serializer.save()
-        return Response(data={'object': self.get_serializer(item).data}, status=status.HTTP_200_OK)
-
-    def put(self, request,):
-        raise MethodNotAllowed('PUT', detail='Use Patch')
-
-    def destroy(self, request, pk):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        experience = get_object_or_404(self.model, public_id=pk)
-        experience.delete()
-        return Response({'message': 'Success'})
-
-    def create(self, request):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-        data = request.data
-        serializer = self.creation_serializer(data=data)
-        if serializer.is_valid():
-            exp = serializer.save()
-            return Response(data={"object": self.get_serializer(exp).data}, status=status.HTTP_200_OK)
-        return Response(data=serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            category: self.get_serializer(self.get_queryset().filter(category=category), many=True).data
+            for category, _ in Experience.CHOICES
+        })
 
 
 class Client(View):
