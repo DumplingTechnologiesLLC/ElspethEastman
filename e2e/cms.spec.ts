@@ -1065,6 +1065,33 @@ it('preserves a new feature when a stale tab confirms deletion', async ({
   await other.close();
 });
 
+it('reads the complete release order when a saved edit comes back in a different position', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/music');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  const initial = await aggregate(page, 'music');
+  if (!('releases' in initial)) throw new Error('Expected music releases');
+  const [a, b, c, d, ...rest] = initial.releases;
+  await page
+    .getByRole('button', { name: 'Edit ' + b!.title, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { Title: 'Edited release' });
+  await moveUp(other, b!.title, 200);
+  await publish(page, dialog, 'PATCH', '/api/v2/music/releases/' + b!.id + '/');
+  await expect(
+    page.getByRole('button', { name: 'Move Edited release up', exact: true }),
+  ).toBeDisabled();
+  await moveUp(page, d!.title, 200);
+  const saved = await aggregate(page, 'music');
+  expect('releases' in saved && saved.releases.map((row) => row.id)).toEqual(
+    [b, a, d, c, ...rest].map((row) => row!.id),
+  );
+});
+
 it('preserves an earlier move when a second tab submits a stale list', async ({
   page,
   context,
@@ -1213,6 +1240,16 @@ it.each([
       if (item.fresh.test('URL slug')) {
         await expect(other).toHaveURL('/cms/' + item.value);
         expect((await page.request.get('/' + item.value)).status()).toBe(200);
+        await expect(page).toHaveURL('/cms/' + item.value);
+        page.once('dialog', (dialog) => dialog.accept());
+        expect((await page.reload())?.status()).toBe(200);
+        await expect(
+          page.getByRole('button', { name: 'Edit Tristana', exact: true }),
+        ).toBeVisible();
+        await page.getByText('Recover draft text from this tab').click();
+        await expect(
+          page.getByRole('textbox', { name: 'Recovered draft text' }),
+        ).toHaveValue(/draft-from-the-first-tab/);
       }
       await other.reload();
       await other
@@ -1229,6 +1266,45 @@ it.each([
     },
   ),
 );
+
+it('keeps a conflicting draft on its original page when another page takes the old URL', async ({
+  page,
+  context,
+}) => {
+  const voice = await aggregate(page, 'voiceover');
+  if (!('roles' in voice)) throw new Error('Expected voiceover roles');
+  const suffix = '?role=' + voice.roles[0]!.id + '#roles';
+  await login(page, false, '/cms/voiceover' + suffix);
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const draft = page.getByRole('dialog');
+  await fill(draft, { 'URL slug': 'my-roles' });
+  await renameVoiceoverInAnotherTab(page);
+  const other = await context.newPage();
+  await login(other, false, '/cms/press');
+  await other
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  await fill(other.getByRole('dialog'), { 'URL slug': 'voiceover' });
+  expect((await submitSharedChange(other)).status()).toBe(200);
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(draft.getByLabel(/^URL slug/)).toHaveValue('my-roles');
+  // The same draft still carries the original precondition.
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  page.once('dialog', (dialog) => dialog.accept());
+  expect((await page.reload())?.status()).toBe(200);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(
+    page.getByRole('button', { name: 'Close detail' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Recover draft text from this tab'),
+  ).toBeVisible();
+  expect((await aggregate(page, 'voiceover')).page.slug).toBe('characters');
+  expect((await aggregate(page, 'press')).page.slug).toBe('voiceover');
+});
 
 async function submitSharedChange(tab: Page) {
   const pending = tab.waitForResponse(

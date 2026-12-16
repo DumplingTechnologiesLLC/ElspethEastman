@@ -22,7 +22,9 @@ Storybook and browser fixtures contain the complete Figma examples for reviewing
 
 ## Concurrent CMS edits
 
-A draft keeps the snapshot the editor reviewed. The API reloads the affected records under the page or page registry lock and checks that snapshot before writing. If an edit conflicts, the editor keeps the draft open. Copy any changes you want to keep, refresh the page, and review the current version before publishing again.
+A draft keeps the snapshot the editor reviewed. The API reloads the affected records under the page or page registry lock and checks that snapshot before writing. When a write conflicts, the editor reloads the page by its immutable ID to pick up a rename before suggesting a refresh. The open draft keeps its original preconditions. Copy any changes you want to keep, refresh the page, and review the current version before publishing again. If the current page cannot be loaded, reopen it from `/cms` after copying your edits.
+
+Record edits and reordering are independent. When a successful save returns a different position, the client rereads the collection from the page because the response describes only the edited record. A failed read can be retried without resubmitting the save.
 
 | Operation                                    | State the request must include                                                                                                                                      |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

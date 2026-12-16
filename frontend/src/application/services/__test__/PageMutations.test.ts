@@ -112,7 +112,7 @@ function collectionCase<T extends OrderedPageRecord, Input extends PageScope>(
       port.create.mockResolvedValue({ ok: true, value: row });
       port.update.mockResolvedValue({
         ok: true,
-        value: { ...row, sortOrder: 3 },
+        value: { ...row, revision: 'saved' },
       });
       port.remove.mockResolvedValue({ ok: true, value: undefined });
     },
@@ -223,7 +223,7 @@ it.each(cases)(
     ).toBe(true);
     expect(await testCase.update(service)).toMatchObject({
       ok: true,
-      value: { id: '00000000-0000-4000-8000-0000000000c8', sortOrder: 3 },
+      value: { id: '00000000-0000-4000-8000-0000000000c8', revision: 'saved' },
     });
     expect(await testCase.remove(service)).toEqual({
       ok: true,
@@ -592,6 +592,89 @@ it('deleting the cached hero reads the new selection and closes only a matching 
     });
     expect(site.select).toHaveBeenCalledTimes(close ? 1 : 0);
   }
+});
+
+it.each([409, 412, 428])(
+  'resolves the current page by ID before reporting a conflict (%s) without replaying the edit',
+  async (status) => {
+    const { service, repository, site } = fixture(voice);
+    await service.load();
+    const dto = aVoiceoverDTO();
+    dto.page.slug = 'characters';
+    const latest = toPageContent(dto);
+    const conflict = {
+      ok: false,
+      error: { status, detail: 'Review the current page.', fields: {} },
+    } as const;
+    repository.metadata.mockResolvedValueOnce(conflict);
+    repository.page.mockResolvedValueOnce({ ok: true, value: latest });
+    const edit = { slug: { expected: voice.page.slug, value: 'other' } };
+    expect(await service.metadata(edit)).toEqual(conflict);
+    expect(repository.metadata).toHaveBeenCalledExactlyOnceWith(
+      voice.page.id,
+      edit,
+    );
+    expect(repository.page).toHaveBeenLastCalledWith(voice.page.id);
+    expect(site.updatePage).toHaveBeenLastCalledWith(latest.page);
+    expect(service.getSnapshot()).toMatchObject({
+      status: 'ready',
+      content: latest,
+      mutating: false,
+    });
+  },
+);
+
+it('keeps the draft page available and directs the editor to the CMS root if conflict recovery is offline', async () => {
+  const { service, repository, site } = fixture(voice);
+  await service.load();
+  repository.metadata.mockResolvedValueOnce({
+    ok: false,
+    error: { status: 409, detail: 'Refresh this page.', fields: {} },
+  });
+  repository.page.mockRejectedValueOnce(new Error('Offline'));
+  const result = await service.metadata({
+    slug: { expected: voice.page.slug, value: 'other' },
+  });
+  expect(result).toMatchObject({
+    ok: false,
+    error: { status: 409, detail: expect.stringContaining('/cms') },
+  });
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    content: voice,
+    mutating: false,
+  });
+  expect(site.updatePage).toHaveBeenCalledOnce();
+  expect(repository.metadata).toHaveBeenCalledOnce();
+});
+
+it('keeps a successful edit saved when the full order needs a second read', async () => {
+  const { service, repository } = fixture(music);
+  const original = releasePolicy.rows(music)![0]!;
+  const saved = {
+    ...original,
+    title: 'Renamed',
+    sortOrder: original.sortOrder + 1,
+  };
+  await service.load();
+  repository.releases.update.mockResolvedValueOnce({ ok: true, value: saved });
+  repository.page.mockRejectedValueOnce(new Error('Offline'));
+  expect(
+    await service.releases.update(original.id, {
+      expectedRevision: original.revision,
+      title: saved.title,
+    }),
+  ).toEqual({ ok: true, value: saved });
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    content: null,
+    mutating: false,
+  });
+  const latest = releasePolicy.replace(music, [saved]);
+  repository.page.mockResolvedValueOnce({ ok: true, value: latest });
+  await service.load();
+  expect(service.getSnapshot().content).toBe(latest);
+  expect(repository.releases.update).toHaveBeenCalledOnce();
 });
 
 it('refreshes an uncertain save without replaying it or replacing the draft with a success', async () => {
