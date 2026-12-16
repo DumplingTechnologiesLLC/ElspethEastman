@@ -35,6 +35,10 @@ it('opens a native modal, delegates dismissals, locks scrolling, and restores th
   expect(dialog).toHaveAttribute('open');
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent.click(screen.getByLabelText('Title'));
+  fireEvent(
+    screen.getByLabelText('Title'),
+    new Event('cancel', { bubbles: true }),
+  );
   expect(close).not.toHaveBeenCalled();
   fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
