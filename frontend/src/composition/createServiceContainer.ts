@@ -102,7 +102,7 @@ export function createServiceContainer({
       }
       return editor;
     },
-    contact: new ContactService(api, notifications),
+    contact: new ContactService(api, notifications, identifiers),
     skills: (editor) => new SkillsService(api, notifications, editor),
     projects: (mode) => new ProjectsService(api, notifications, confirm, mode),
     experience: () =>

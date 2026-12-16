@@ -1,15 +1,18 @@
 import type { ContactDraft } from '../../domain/models/ContactDraft';
 import type { Errors } from '../../domain/models/Errors';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
+import type { IdentifierSource } from '../../domain/ports/IdentifierSource';
 import type { Api } from '../../domain/ports/Api';
 import { Store } from './Store';
 import type { ContactState } from '../../domain/models/ContactState';
 import type { Contact } from '../../domain/ports/Contact';
 const blank = (): ContactDraft => ({ name: '', email: '', message: '' });
 export class ContactService extends Store<ContactState> implements Contact {
+  private submissionKey: string | undefined;
   constructor(
     private api: Api,
     private notifications: UIAlerts,
+    private identifiers: IdentifierSource,
   ) {
     super({ draft: blank(), errors: {}, open: false, submitting: false });
   }
@@ -17,6 +20,7 @@ export class ContactService extends Store<ContactState> implements Contact {
     this.patch(open ? { open } : { open, draft: blank(), errors: {} });
   change = (key: keyof ContactDraft, value: string) => {
     const { draft, errors } = this.getSnapshot();
+    if (value !== draft[key]) this.submissionKey = undefined;
     this.patch({
       draft: { ...draft, [key]: value },
       errors: { ...errors, [key]: '' },
@@ -34,14 +38,19 @@ export class ContactService extends Store<ContactState> implements Contact {
       this.patch({ errors });
       return;
     }
-    this.patch({ submitting: true });
+    // A response can be lost after delivery. Keep the key until the visitor
+    // changes the draft or the server confirms it was sent.
+    this.submissionKey ??= this.identifiers.next();
+    this.patch({ submitting: true, errors: {} });
     const reply = await this.api.request<Errors>(
       '/api/v2/contact/',
       'POST',
       draft,
+      { idempotencyKey: this.submissionKey },
     );
     this.patch({ submitting: false });
-    if (reply.status === 200) {
+    if (reply.status === 200 && reply.data?.message === 'Success') {
+      this.submissionKey = undefined;
       this.notifications.show({
         title: 'Success!',
         content: "Submitted form. I'll be in touch soon!",
@@ -68,6 +77,13 @@ export class ContactService extends Store<ContactState> implements Contact {
       this.notifications.show({
         title: 'Could not send message',
         content: messages[reply.status],
+        flavor: 'error',
+      });
+    } else {
+      this.notifications.show({
+        title: 'Delivery unconfirmed',
+        content:
+          'Your message is still here. Retry without editing to check whether it was sent.',
         flavor: 'error',
       });
     }

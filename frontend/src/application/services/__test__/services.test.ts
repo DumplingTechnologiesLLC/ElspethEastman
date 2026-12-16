@@ -106,8 +106,25 @@ describe('notifications and API contracts', () => {
         [null, 500, 403].includes(status) ? null : status,
       );
       await service.request('/api/v2/contact/', 'POST', {});
+      const condition = { idempotencyKey: 'unique' };
+      await service.request('/api/v2/contact/', 'POST', {}, condition);
+      expect(http.request).toHaveBeenLastCalledWith(
+        '/api/v2/contact/',
+        'POST',
+        {},
+        false,
+        'content',
+        condition,
+      );
       await service.request('/x', 'PATCH', {});
-      expect(http.request).toHaveBeenLastCalledWith('/x', 'PATCH', {}, true);
+      expect(http.request).toHaveBeenLastCalledWith(
+        '/x',
+        'PATCH',
+        {},
+        true,
+        'json',
+        undefined,
+      );
     },
   );
   it.each([200, 400, 404, null, 201])(
@@ -137,7 +154,11 @@ describe('contact submission', () => {
   it('requires fields, clears each error, retains the open dialog on success, and resets on close', async () => {
     const api = fakeApi();
     const notifications = fakeNotifications();
-    const service = new ContactService(api, notifications);
+    const service = new ContactService(
+      api,
+      notifications,
+      fixturePorts().identifiers,
+    );
     service.show(true);
     await service.submit();
     expect(service.getSnapshot().errors).toEqual({
@@ -150,17 +171,22 @@ describe('contact submission', () => {
     expect(service.getSnapshot().errors.name).toBeUndefined();
     service.change('email', 'visitor@example.invalid');
     service.change('message', 'Hello');
-    api.replies.push(reply({}));
+    api.replies.push(reply({ message: 'Success' }));
     const pending = service.submit();
     expect(service.getSnapshot().submitting).toBe(true);
     await service.submit();
     expect(api.request).toHaveBeenCalledOnce();
     await pending;
-    expect(api.request).toHaveBeenCalledWith('/api/v2/contact/', 'POST', {
-      name: 'Visitor',
-      email: 'visitor@example.invalid',
-      message: 'Hello',
-    });
+    expect(api.request).toHaveBeenCalledWith(
+      '/api/v2/contact/',
+      'POST',
+      {
+        name: 'Visitor',
+        email: 'visitor@example.invalid',
+        message: 'Hello',
+      },
+      { idempotencyKey: '00000000-0000-4000-8000-000000000001' },
+    );
     expect(service.getSnapshot()).toMatchObject({
       open: true,
       submitting: false,
@@ -172,7 +198,11 @@ describe('contact submission', () => {
   it.each([400, null])('retains a failed draft on %s', async (status) => {
     const api = fakeApi();
     const notifications = fakeNotifications();
-    const service = new ContactService(api, notifications);
+    const service = new ContactService(
+      api,
+      notifications,
+      fixturePorts().identifiers,
+    );
     service.change('name', 'Visitor');
     service.change('email', 'broken');
     service.change('message', 'Hello');
@@ -185,7 +215,11 @@ describe('contact submission', () => {
   });
   it('handles an empty validation body', async () => {
     const api = fakeApi();
-    const service = new ContactService(api, fakeNotifications());
+    const service = new ContactService(
+      api,
+      fakeNotifications(),
+      fixturePorts().identifiers,
+    );
     for (const key of ['name', 'email', 'message'] as const)
       service.change(key, 'X');
     api.replies.push(reply(null, 400));
