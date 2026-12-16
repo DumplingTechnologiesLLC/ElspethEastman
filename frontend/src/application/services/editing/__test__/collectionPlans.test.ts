@@ -209,6 +209,27 @@ it('keeps the revision of an open entry draft when the page receives newer data'
   );
 });
 
+it('accepts optional multiline cover text when creating and editing a release', async () => {
+  const { page, plan } = fixture(toPageContent(aMusicDTO()));
+  const id = aReleaseDTO().id;
+  const edit = plan({ type: PageCollection.Releases, id })!;
+  const create = plan({ type: PageCollection.Releases, id: null })!;
+  for (const { draft } of [create, edit]) {
+    expect(
+      draft.fields.find(({ key }) => key === Key.ArtworkTitle),
+    ).toMatchObject({
+      kind: 'textarea',
+      required: false,
+    });
+  }
+  const artworkTitle = 'Elspeth!\nThe Musical';
+  await edit.save(change(edit.draft, Key.ArtworkTitle, artworkTitle));
+  expect(page.releases.update).toHaveBeenCalledWith(
+    id,
+    expect.objectContaining({ artworkTitle }),
+  );
+});
+
 it('keeps each Music draft tied to its original revision until reopened', async () => {
   const { page, plan } = fixture(toPageContent(aMusicDTO()));
   const practice = { type: 'practice' } as const;
