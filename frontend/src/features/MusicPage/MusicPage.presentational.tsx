@@ -278,12 +278,7 @@ export function MusicPage({
           >
             <CopyBlocks blocks={releaseHeading} sectionHeading />
             {releases.map((row) => (
-              <Editable
-                key={row.id}
-                label={row.title}
-                actions={row.actions}
-                placement="inside"
-              >
+              <Editable key={row.id} label={row.title} actions={row.actions}>
                 <article {...stylex.props(css.release)}>
                   <div {...stylex.props(css.artwork)}>
                     <img

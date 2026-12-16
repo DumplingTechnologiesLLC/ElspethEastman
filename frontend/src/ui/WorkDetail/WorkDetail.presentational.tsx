@@ -117,7 +117,7 @@ export function WorkDetail({
   readonly onClose: () => void;
 }) {
   return (
-    <Editable actions={entry.actions} label={entry.title} placement="inside">
+    <Editable actions={entry.actions} label={entry.title}>
       <article {...stylex.props(css.detail)}>
         <div {...stylex.props(css.hero)}>
           {entry.image !== null && (
