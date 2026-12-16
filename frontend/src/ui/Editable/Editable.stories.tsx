@@ -11,7 +11,7 @@ export const editableView: EditableActions = {
     id: '00000000-0000-4000-8000-000000000001',
     up: noop,
     down: noop,
-    before: noop,
+    drop: noop,
   },
   feature: { label: 'Feature', apply: noop },
 };

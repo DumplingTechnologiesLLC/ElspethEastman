@@ -63,7 +63,7 @@ it('binds edit/delete intents and canonical collection placements without exposi
     itemId: '00000000-0000-4000-8000-00000000000b',
     beforeId: null,
   });
-  middle.order!.before('00000000-0000-4000-8000-00000000000c');
+  middle.order!.drop('00000000-0000-4000-8000-00000000000c', 'before');
   expect(page.move).toHaveBeenLastCalledWith({
     collection: 'eyebrows',
     section: null,
@@ -84,4 +84,21 @@ it('binds edit/delete intents and canonical collection placements without exposi
     2,
   );
   expect(last.order!.down).toBeNull();
+  last.order!.drop(first.order!.id, 'after');
+  expect(page.move).toHaveBeenLastCalledWith({
+    collection: 'eyebrows',
+    section: null,
+    itemId: first.order!.id,
+    beforeId: null,
+  });
+  first.order!.drop(last.order!.id, 'after');
+  expect(page.move).toHaveBeenLastCalledWith({
+    collection: 'eyebrows',
+    section: null,
+    itemId: last.order!.id,
+    beforeId: middle.order!.id,
+  });
+  first.order!.drop(first.order!.id, 'after');
+  first.order!.drop(middle.order!.id, 'after');
+  expect(page.move).toHaveBeenCalledTimes(6);
 });

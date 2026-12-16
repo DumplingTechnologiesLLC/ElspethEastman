@@ -409,6 +409,16 @@ export class PageService
       input.beforeId === null
         ? orderedIds.length
         : orderedIds.indexOf(input.beforeId);
+    if (ids[index] === input.itemId)
+      return Promise.resolve({
+        ok: true,
+        value: {
+          pageId: this.pageId,
+          collection: input.collection,
+          section: input.section,
+          orderedIds: ids,
+        },
+      });
     orderedIds.splice(index, 0, input.itemId);
     return this.reorder({
       collection: input.collection,

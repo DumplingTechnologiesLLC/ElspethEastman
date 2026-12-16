@@ -78,6 +78,20 @@ it('moves a member before another member or to the end using the full current co
       '00000000-0000-4000-8000-00000000002b',
     ],
   });
+  // Dropping just before the next row or after the final row changes nothing.
+  const unchanged = await Promise.all(
+    (
+      [
+        [
+          '00000000-0000-4000-8000-000000000028',
+          '00000000-0000-4000-8000-00000000002a',
+        ],
+        ['00000000-0000-4000-8000-00000000002b', null],
+      ] as const
+    ).map(([itemId, beforeId]) => service.move({ ...scope, itemId, beforeId })),
+  );
+  expect(unchanged.every((result) => result.ok)).toBe(true);
+  expect(repository.reorder).toHaveBeenCalledTimes(2);
   const rejected = await Promise.all(
     [
       {
