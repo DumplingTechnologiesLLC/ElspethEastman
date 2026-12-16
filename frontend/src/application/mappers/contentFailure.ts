@@ -10,10 +10,12 @@ const fieldNames = new Map<string, string>([
   ['artwork_title', 'artworkTitle'],
   ['published_at', 'publishedAt'],
   ['entry_id', 'entryId'],
+  ['expected_ids', 'expectedIds'],
   ['ordered_ids', 'orderedIds'],
   ['sort_order', 'sortOrder'],
   ['is_featured', 'isFeatured'],
   ['item_id', 'itemId'],
+  ['expected_item_id', 'expectedItemId'],
   ['non_field_errors', 'form'],
 ]);
 

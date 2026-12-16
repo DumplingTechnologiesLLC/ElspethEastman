@@ -322,6 +322,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       pageId: '00000000-0000-4000-8000-000000000002',
       collection: PageCollection.ContentEntries,
       section: null,
+      expectedIds: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       orderedIds: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
@@ -346,6 +350,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       page_id: '00000000-0000-4000-8000-000000000002',
       collection: 'content_entries',
       section: null,
+      expected_ids: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       ordered_ids: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
@@ -362,6 +370,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     await repository.feature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
     ok: true,
@@ -370,7 +379,11 @@ it('uses the complete practice input and canonical reorder and feature responses
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/content/features/',
     'PATCH',
-    { page_id: '00000000-0000-4000-8000-000000000002', item_id: null },
+    {
+      page_id: '00000000-0000-4000-8000-000000000002',
+      item_id: null,
+      expected_item_id: '00000000-0000-4000-8000-000000000028',
+    },
     true,
     'content',
   );
