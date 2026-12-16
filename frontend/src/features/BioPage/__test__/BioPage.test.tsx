@@ -3,6 +3,22 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { BioPage } from '../BioPage.presentational';
 import { bioPageView, BioPreview, CMS } from '../BioPage.stories';
 const stopNavigation = (event: Event) => event.preventDefault();
+it('uses responsive portraits when available and keeps the original as a fallback', () => {
+  const view = render(<BioPage {...bioPageView} />);
+  const portrait = screen.getByRole('img', {
+    name: bioPageView.portrait.altText,
+  });
+  expect(portrait).toHaveAttribute('src', bioPageView.portrait.url);
+  expect(portrait).not.toHaveAttribute('srcset');
+  const srcSet = '/bio-480.webp 480w, /bio-800.webp 800w';
+  view.rerender(
+    <BioPage {...bioPageView} portrait={{ ...bioPageView.portrait, srcSet }} />,
+  );
+  expect(portrait).toHaveAttribute('srcset', srcSet);
+  expect(portrait).toHaveAttribute('sizes', expect.stringContaining('67vw'));
+  expect(portrait).toHaveAttribute('src', bioPageView.portrait.url);
+});
+
 it('keeps narrative and activities editable while Explore remains derived navigation', () => {
   document.body.addEventListener('click', stopNavigation);
   const navigate = vi.fn();
