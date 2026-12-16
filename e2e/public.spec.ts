@@ -319,6 +319,76 @@ it('fits work summaries, full detail headings and long metadata in narrow column
   expect(await fits()).toBe(true);
 });
 
+it('keeps Press text and appearance links visible across column widths', async ({
+  page,
+}) => {
+  const content = await aggregate(page, 'press');
+  if (!('appearances' in content)) throw new Error('Expected Press content');
+  const hero = content.entries.find((row) => row.is_featured)!;
+  hero.title =
+    'Behind the microphone with Elspeth Eastman: voice acting, music, and streaming';
+  hero.description = hero.description.repeat(4);
+  hero.category = 'Career retrospective';
+  const card = content.entries.find((row) => !row.is_featured)!;
+  card.metadata[0]!.value = 'ThePatrickScottPattersonProject.com';
+  card.category = 'VideoGameVoiceActingInterviews'.repeat(3);
+  card.action!.label = 'ReadTheFullInterview'.repeat(4);
+  const appearance = content.appearances[0]!;
+  appearance.url = 'https://example.invalid/event';
+  appearance.year = '2019–2026';
+  appearance.format =
+    'Online convention panel and live audience questions and answers';
+  content.appearances[1]!.title = 'TheGamingCommunityCharityLivestream';
+  await page.route('**/api/v2/pages/' + content.page.id + '/', (route) =>
+    route.fulfill({ json: content }),
+  );
+  await page.goto('/press');
+  await stablePage(page);
+  const banner = page.locator('article').first();
+  const link = page.getByRole('link', { name: appearance.title, exact: true });
+  await expect(banner.getByText(hero.category, { exact: true })).toBeVisible();
+  await expect(link).toHaveAttribute('href', appearance.url);
+  /* oxlint-disable no-await-in-loop -- Test geometry and pointer targets after each resize. */
+  for (const width of [320, 768, 1024, 1240, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    const clipping = await page.locator('article').evaluateAll((cards) =>
+      cards.flatMap((item) => {
+        const box = item.getBoundingClientRect();
+        return [...item.querySelectorAll('h2, p, span')]
+          .filter((text) => {
+            const rect = text.getBoundingClientRect();
+            return (
+              rect.top < box.top ||
+              rect.bottom > box.bottom ||
+              rect.left < box.left ||
+              rect.right > box.right ||
+              text.scrollWidth > text.clientWidth + 1
+            );
+          })
+          .map((text) => text.textContent);
+      }),
+    );
+    expect(clipping, 'Clipped Press text at ' + width).toEqual([]);
+    await link.click({ trial: true });
+    expect(
+      await link.evaluate((node) => {
+        const title = node.getBoundingClientRect();
+        const format = node.nextElementSibling!.getBoundingClientRect();
+        return (
+          title.width > 0 &&
+          (title.right <= format.left || title.bottom <= format.top) &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      }),
+      'Appearance layout at ' + width,
+    ).toBe(true);
+  }
+  /* oxlint-enable no-await-in-loop */
+  await banner.getByRole('button').click();
+  await expect(page.getByText('Category', { exact: true })).toBeVisible();
+  await expect(page.getByText(hero.category, { exact: true })).toBeVisible();
+});
+
 it('keeps long stream and clip links inside their own cards', async ({
   page,
 }) => {

@@ -194,6 +194,24 @@ it.each([
     await toggle(promote);
     await expect(copies).toHaveCount(2);
     await expect(demote).toBeFocused();
+
+    if (kind !== 'streaming') {
+      const open = page.getByRole('button', {
+        name: 'Open ' + title,
+        exact: true,
+      });
+      const close = page.getByRole('button', { name: 'Close detail' });
+      await open.first().press('Enter');
+      await close.press('Enter');
+      await expect(open.first()).toBeFocused();
+      await open.first().press('Enter');
+      await expect(close).toBeVisible();
+      await toggle(demote);
+      await expect(promote).toBeFocused();
+      await close.press('Enter');
+      await expect(open).toHaveCount(1);
+      await expect(open).toBeFocused();
+    }
   }),
 );
 
