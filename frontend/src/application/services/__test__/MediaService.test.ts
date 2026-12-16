@@ -5,10 +5,16 @@ import { mockServices } from '../../../../../test/mockServices';
 import { toMediaAsset } from '../../mappers/contentMedia';
 import { MediaService } from '../MediaService';
 
-function fixture() {
+function fixture(maxUploadBytes?: number) {
   const repository = mockContentRepository();
   const { notifications, session } = mockServices();
-  const service = new MediaService(repository, notifications, session);
+  const service = new MediaService(
+    repository,
+    notifications,
+    session,
+    (file) => file.text(),
+    maxUploadBytes,
+  );
   return { repository, notifications, session, service };
 }
 const input = {
@@ -87,4 +93,29 @@ it('reports validation/network failures and expires authentication without losin
       content: 'Could not upload this image. Please try again.',
     }),
   );
+});
+
+it('accepts the configured limit and rejects an extra byte before sending', async () => {
+  const { service, repository } = fixture(input.file.size);
+  const asset = toMediaAsset(aMediaAssetDTO());
+  repository.upload.mockResolvedValueOnce({ ok: true, value: asset });
+  expect((await service.upload(input)).ok).toBe(true);
+  const file = new File(['image!'], 'large.png', { type: 'image/png' });
+  expect(await service.upload({ ...input, file })).toMatchObject({
+    ok: false,
+    error: { detail: 'Choose an image no larger than 5 bytes.' },
+  });
+  expect(repository.upload).toHaveBeenCalledOnce();
+});
+
+it('discards a prepared upload if the session changed during fingerprinting', async () => {
+  const { session, repository, service } = fixture();
+  session.revision.mockReturnValueOnce(1).mockReturnValueOnce(2);
+  const result = await service.upload(input, () => 'key');
+  expect(result).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('session changed') },
+  });
+  expect(repository.upload).not.toHaveBeenCalled();
+  expect(service.getSnapshot().uploading).toBe(false);
 });

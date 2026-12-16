@@ -13,6 +13,17 @@ import { emptyDraft, field } from '../../../application/services/editing/draft';
 import { EditorFieldKey as Key } from '../../../domain/models/ContentEditor';
 import { useContentEditorState } from '../useContentEditorState';
 
+it('distinguishes a dismissal from releasing the controller on unmount', () => {
+  const { services, editor } = mockServices();
+  const hook = renderHook(useContentEditorState, {
+    initialProps: { services, pageId: aPageDTO('home').id },
+  });
+  act(() => hook.result.current.cancel());
+  expect(editor.cancel).toHaveBeenLastCalledWith('dismiss');
+  hook.unmount();
+  expect(editor.cancel).toHaveBeenLastCalledWith('unmount');
+});
+
 it('projects isolated field errors, image state, and row permissions from the editor interface', () => {
   const { services, editor } = mockServices();
   const hook = renderHook(useContentEditorState, {

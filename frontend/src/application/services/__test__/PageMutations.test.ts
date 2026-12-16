@@ -285,13 +285,16 @@ it('updates registry metadata and keyed copy/image content from canonical respon
   const slot = home.images[0]!;
   const canonical = {
     ...slot,
+    revision: 'updated-revision',
     image: { ...slot.image, altText: 'Canonical alt' },
   };
   repository.image.mockResolvedValue({ ok: true, value: canonical });
-  await service.image({ key: slot.key, image });
-  expect(service.getSnapshot().content!.images[0]!.image.altText).toBe(
-    'Canonical alt',
-  );
+  await service.image({
+    key: slot.key,
+    expectedRevision: slot.revision,
+    image,
+  });
+  expect(service.getSnapshot().content!.images[0]).toEqual(canonical);
   expect(repository.page).toHaveBeenCalledOnce();
 });
 
@@ -332,7 +335,9 @@ it('rejects unloaded, overlapping, unavailable, and unsupported mutations before
     await service.copy.update({ key: 'missing', value: 'Text' }),
   ).toMatchObject({ ok: false });
   expect(await service.copy.remove('missing')).toMatchObject({ ok: false });
-  expect(await service.image({ key: 'missing', image })).toMatchObject({
+  expect(
+    await service.image({ key: 'missing', expectedRevision: 'missing', image }),
+  ).toMatchObject({
     ok: false,
   });
   let finish!: () => void;
@@ -343,6 +348,10 @@ it('rejects unloaded, overlapping, unavailable, and unsupported mutations before
       }),
   );
   const pending = service.metadata({ title: 'First' });
+  const leave = service.start(true);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(service.getSnapshot().content).toBe(home);
+  leave();
   expect(service.getSnapshot().mutating).toBe(true);
   expect(await service.metadata({ title: 'Duplicate' })).toMatchObject({
     ok: false,
@@ -433,12 +442,50 @@ it('rejects canonical replies that change ownership, identity, or a keyed addres
     value: { ...home.images[0]!, key: 'different' },
   });
   expect(
-    await service.image({ key: home.images[0]!.key, image }),
+    await service.image({
+      key: home.images[0]!.key,
+      expectedRevision: home.images[0]!.revision,
+      image,
+    }),
   ).toMatchObject({ ok: false });
   expect(service.getSnapshot().content).toBe(home);
 });
 
-it('deleting an entry clears its hero and closes only a matching selected location', async () => {
+it('refreshes the selection after a demoted entry is saved and keeps a failed refresh retryable', async () => {
+  const dto = aVoiceoverDTO();
+  const original = dto.roles[0]!;
+  const featured = toPageContent({
+    ...dto,
+    roles: [{ ...original, is_featured: true }],
+    feature: { ...dto.feature, item_id: original.id },
+  });
+  const { service, repository } = fixture(featured);
+  await service.load();
+  const edited = toContentEntry({
+    ...original,
+    title: 'Updated title',
+    is_featured: false,
+  });
+  repository.entries.update.mockResolvedValueOnce({ ok: true, value: edited });
+  repository.page.mockRejectedValueOnce(new Error('Offline'));
+  expect(
+    await service.entries.update(original.id, { title: edited.title }),
+  ).toEqual({ ok: true, value: edited });
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    content: null,
+    mutating: false,
+  });
+  repository.page.mockResolvedValueOnce({ ok: true, value: voice });
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    content: voice,
+  });
+  expect(repository.entries.update).toHaveBeenCalledOnce();
+});
+
+it('deleting the cached hero reads the new selection and closes only a matching selected location', async () => {
   for (const [routePageId, selectedId, close] of [
     [
       '00000000-0000-4000-8000-000000000002',
@@ -478,13 +525,105 @@ it('deleting an entry clears its hero and closes only a matching selected locati
         anchor: '',
       },
     });
+    const replacementId = '00000000-0000-4000-8000-00000000002a';
+    repository.page.mockResolvedValueOnce({
+      ok: true,
+      value: toPageContent(
+        aVoiceoverDTO({
+          feature: { page_id: data.page.id, item_id: replacementId },
+          roles: [anEntryDTO({ id: replacementId, is_featured: true })],
+        }),
+      ),
+    });
     repository.entries.remove.mockResolvedValue({ ok: true, value: undefined });
     // oxlint-disable-next-line no-await-in-loop -- Complete this context before checking the next.
     await service.entries.remove('00000000-0000-4000-8000-000000000028');
     expect(service.getSnapshot().content).toMatchObject({
-      roles: [],
-      feature: { pageId: '00000000-0000-4000-8000-000000000002', itemId: null },
+      roles: [{ id: replacementId, isFeatured: true }],
+      feature: { pageId: data.page.id, itemId: replacementId },
     });
     expect(site.select).toHaveBeenCalledTimes(close ? 1 : 0);
   }
+});
+
+it('refreshes an uncertain save without replaying it or replacing the draft with a success', async () => {
+  const { service, repository, site } = fixture(voice);
+  await service.load();
+  const dto = aVoiceoverDTO();
+  dto.page.title = 'Committed';
+  const committed = toPageContent(dto);
+  repository.metadata.mockResolvedValueOnce({
+    ok: false,
+    error: { status: null, detail: 'Timeout', fields: {} },
+  });
+  repository.page.mockResolvedValueOnce({ ok: true, value: committed });
+  expect(await service.metadata({ title: 'Committed' })).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('refreshed') },
+  });
+  expect(service.getSnapshot()).toMatchObject({
+    content: committed,
+    mutating: false,
+    status: 'ready',
+  });
+  expect(site.updatePage).toHaveBeenCalledWith(committed.page);
+  expect(repository.metadata).toHaveBeenCalledOnce();
+});
+
+it('requires a successful refresh after a failed read before permitting another write', async () => {
+  const { service, repository } = fixture(voice);
+  await service.load();
+  repository.metadata.mockResolvedValueOnce({
+    ok: false,
+    error: { status: 502, detail: 'Unavailable', fields: {} },
+  });
+  repository.page.mockRejectedValueOnce(new Error('Still offline'));
+  const save = () => service.metadata({ title: 'Retry' });
+  expect(await save()).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('connection') },
+  });
+  expect(service.getSnapshot()).toMatchObject({
+    content: voice,
+    mutating: false,
+    status: 'ready',
+  });
+  expect(await save()).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('refreshed') },
+  });
+  expect(repository.metadata).toHaveBeenCalledOnce();
+  repository.metadata.mockResolvedValueOnce({
+    ok: true,
+    value: { ...voice.page, title: 'Retry' },
+  });
+  expect((await save()).ok).toBe(true);
+  expect(repository.metadata).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [200, 2],
+  [404, 1],
+] as const)(
+  'checks the page after an unreadable success but not a rejected write (%i)',
+  async (status, reads) => {
+    const { service, repository } = fixture(voice);
+    await service.load();
+    repository.metadata.mockResolvedValueOnce({
+      ok: false,
+      error: { status, detail: 'Unexpected', fields: {} },
+    });
+    await service.metadata({ title: 'Check' });
+    expect(repository.page).toHaveBeenCalledTimes(reads);
+  },
+);
+
+it('releases the mutation lock when the repository throws synchronously', async () => {
+  const { service, repository } = fixture(voice);
+  await service.load();
+  repository.metadata.mockImplementationOnce(() => {
+    throw new Error('Invalid input');
+  });
+  expect((await service.metadata({ title: 'Check' })).ok).toBe(false);
+  expect(service.getSnapshot().mutating).toBe(false);
 });

@@ -6,7 +6,7 @@ export interface WorkEntryView {
   readonly title: string;
   readonly eyebrow: string;
   readonly description: string;
-  readonly image: Pick<ImageView, 'url' | 'altText' | 'caption'> | null;
+  readonly image: Omit<ImageView, 'actions'> | null;
   readonly metadata: readonly {
     readonly key: string;
     readonly label: string;
