@@ -3,6 +3,7 @@ import { PageCollection } from '../../domain/models/PageCollection';
 import type { PageController } from '../../domain/ports/PageController';
 import type { ContentEditorController } from '../../domain/ports/ContentEditorController';
 import type { WorkEntryView } from '../viewModels/WorkEntryView';
+import { imagePresentation } from './pageElements';
 import { collectionActions } from './editableActions';
 const dates = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'long',
@@ -32,14 +33,7 @@ export function workEntry(
     title: entry.title,
     eyebrow: entry.eyebrow,
     description: entry.description,
-    image:
-      entry.image === null
-        ? null
-        : {
-            url: entry.image.asset.url,
-            altText: entry.image.altText,
-            caption: entry.image.caption,
-          },
+    image: entry.image === null ? null : imagePresentation(entry.image),
     metadata: entry.metadata.map(({ key, label, value }) => ({
       key,
       label,

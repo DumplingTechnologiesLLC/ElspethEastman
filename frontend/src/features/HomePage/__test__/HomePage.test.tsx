@@ -15,6 +15,27 @@ it('renders the responsive Home composition and retained contact as a slot', () 
   expect(
     screen.getByRole('form', { name: 'Contact Elspeth' }),
   ).toBeInTheDocument();
+  const portrait = screen.getByRole('img', {
+    name: homePageView.image.altText,
+  });
+  expect(portrait).not.toHaveAttribute('srcset');
+  view.rerender(
+    <HomePagePreview
+      {...homePageView}
+      image={{
+        ...homePageView.image,
+        srcSet: '/small.webp 480w, /large.webp 1200w',
+      }}
+    />,
+  );
+  expect(portrait).toHaveAttribute(
+    'srcset',
+    '/small.webp 480w, /large.webp 1200w',
+  );
+  expect(portrait).toHaveAttribute(
+    'sizes',
+    '(max-width: 760px) 100vw, max(50vw, 640px)',
+  );
   expect(screen.getByText('Voice actor')).toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Add text' }),
@@ -77,6 +98,10 @@ it('delegates CMS intents while keeping the same public content', () => {
       }}
     />,
   );
+  expect(
+    screen.getAllByRole('group', { name: 'identity label editor controls' }),
+  ).toHaveLength(3);
+  expect(screen.queryByText('·')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Page settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add text' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add identity label' }));

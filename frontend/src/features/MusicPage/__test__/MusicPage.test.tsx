@@ -59,3 +59,33 @@ it('shows separate practice facts and release actions, with a stable release anc
   CMS.args!.controls!.add();
   CMS.args!.controls!.addReleaseHeading();
 });
+
+it('shows each caption under its own image and omits empty captions', () => {
+  const view = render(<MusicPage {...musicPageView} />);
+  expect(view.container.querySelectorAll('figcaption')).toHaveLength(0);
+  const practice = musicPageView.practice;
+  const release = musicPageView.releases[0]!;
+  view.rerender(
+    <MusicPage
+      {...musicPageView}
+      practice={{
+        ...practice,
+        image: { ...practice.image, caption: 'Practice photo' },
+      }}
+      releases={[
+        { ...release, image: { ...release.image, caption: 'Cover credit' } },
+      ]}
+    />,
+  );
+  for (const [altText, caption] of [
+    [practice.image.altText, 'Practice photo'],
+    [release.image.altText, 'Cover credit'],
+  ] as const) {
+    const figure = screen
+      .getByRole('img', { name: altText })
+      .closest('figure')!;
+    expect(
+      within(figure).getByText(caption, { selector: 'figcaption' }),
+    ).toBeVisible();
+  }
+});

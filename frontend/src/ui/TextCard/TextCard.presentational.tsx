@@ -84,7 +84,7 @@ export function TextCard({
   readonly compact?: boolean;
 }) {
   return (
-    <Editable label={entry.title} actions={entry.actions} placement="inside">
+    <Editable label={entry.title} actions={entry.actions}>
       <article {...stylex.props(css.card, compact && css.compact)}>
         <div {...stylex.props(css.heading)}>
           <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>

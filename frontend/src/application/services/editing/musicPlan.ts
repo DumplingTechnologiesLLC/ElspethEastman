@@ -42,6 +42,7 @@ export function practicePlan(
     },
     save: (draft) =>
       page.practice({
+        expectedRevision: feature.revision,
         title: value(draft, Key.Title),
         eyebrow: value(draft, Key.Eyebrow),
         description: value(draft, Key.Description),

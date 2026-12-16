@@ -34,22 +34,35 @@ export function sharedPlan(
         PageKind.Streaming,
         PageKind.Press,
       ].includes(content.kind);
+      const initial = emptyDraft('Page settings', [
+        field(Key.Title, 'Navigation title', content.page.title),
+        ...(content.kind === PageKind.Home
+          ? []
+          : [field(Key.Slug, 'URL slug', content.page.slug)]),
+        ...(hasAction ? actionFields(content.page.primaryAction, false) : []),
+      ]);
       return {
-        draft: emptyDraft('Page settings', [
-          field(Key.Title, 'Navigation title', content.page.title),
-          ...(content.kind === PageKind.Home
-            ? []
-            : [field(Key.Slug, 'URL slug', content.page.slug)]),
-          ...(hasAction ? actionFields(content.page.primaryAction, false) : []),
-        ]),
-        save: (draft) =>
-          page.metadata({
-            title: value(draft, Key.Title),
-            ...(content.kind === PageKind.Home
-              ? {}
-              : { slug: value(draft, Key.Slug) }),
-            ...(hasAction ? { primaryAction: actionInput(draft) } : {}),
-          }),
+        draft: initial,
+        save: async (draft) => {
+          const changed = (key: Key) =>
+            value(draft, key) !== value(initial, key);
+          const changes = {
+            ...(changed(Key.Title) ? { title: value(draft, Key.Title) } : {}),
+            ...(content.kind !== PageKind.Home && changed(Key.Slug)
+              ? { slug: value(draft, Key.Slug) }
+              : {}),
+            ...(hasAction &&
+            (changed(Key.ActionLabel) || changed(Key.ActionUrl))
+              ? {
+                  primaryAction: actionInput(draft),
+                  expectedPrimaryAction: actionInput(initial),
+                }
+              : {}),
+          };
+          if (Object.keys(changes).length === 0)
+            return { ok: true, value: content.page };
+          return page.metadata(changes);
+        },
       };
     }
     case 'image': {
@@ -62,7 +75,11 @@ export function sharedPlan(
         },
         // Editor validation requires an asset and contextual alt text before saving.
         save: (draft) =>
-          page.image({ key: image.key, image: imageInput(draft)! }),
+          page.image({
+            key: image.key,
+            expectedRevision: image.revision,
+            image: imageInput(draft)!,
+          }),
       };
     }
     case PageCollection.Copy: {
@@ -92,17 +109,19 @@ export function sharedPlan(
           ],
           copy !== null,
         ),
-        save: (draft) => {
+        save: (draft, intent) => {
           const input = {
             key,
             kind: kinds.find((kind) => kind === value(draft, Key.CopyKind))!,
             value: value(draft, Key.Value),
           };
           return copy === null
-            ? page.copy.create({ ...input, section: target.section })
-            : page.copy.update(input);
+            ? page.copy.create({ ...input, section: target.section, ...intent })
+            : page.copy.update({ ...input, expectedRevision: copy.revision });
         },
-        ...(copy === null ? {} : { remove: () => page.copy.remove(key) }),
+        ...(copy === null
+          ? {}
+          : { remove: () => page.copy.remove(key, copy.revision) }),
       };
     }
     case PageCollection.Eyebrows:
