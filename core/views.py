@@ -19,7 +19,7 @@ from rest_framework import viewsets, status, mixins
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from core.contact_quota import contact_client_key, reserve_contact_submission
+from core.contact_quota import QuotaExceeded, contact_client_key, reserve_contact_submission
 from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
@@ -40,13 +40,15 @@ def send_contact_email(contact):
     html_content = render_to_string('email.html', {'contact': contact})
     text_content = strip_tags(html_content)
 
-    send_mail(
+    sent = send_mail(
         f'Website Contact: {contact.name}',
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[settings.DEFAULT_TO_EMAIL],
         message=text_content, html_message=html_content
     )
 
+    if not sent:
+        return
     contact.sent = True
     contact.date_sent = timezone.now()
     contact.save()
@@ -73,19 +75,25 @@ class ContactViewSet(
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            retry_after = reserve_contact_submission(contact_client_key(request))
-        except DatabaseError:
-            logger.exception('Could not reserve a public contact submission')
-            return Response({'detail': 'Contact form is temporarily unavailable.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        if retry_after is not None:
+            contact, created = reserve_contact_submission(
+                contact_client_key(request), request.headers.get("Idempotency-Key"), serializer,
+            )
+        except QuotaExceeded as error:
             return Response(
                 {'detail': 'Contact form limit reached. Please try again later.'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
-                headers={'Retry-After': str(retry_after)},
+                headers={'Retry-After': str(error.retry_after)},
             )
+        except DatabaseError:
+            logger.exception('Could not reserve a public contact submission')
+            return Response({'detail': 'Contact form is temporarily unavailable.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-        contact = serializer.save()
-        send_contact_email(contact)
+        # Release the quota lock before contacting the mail provider. Only
+        # the original request may send, even when delivery is still uncertain.
+        if created:
+            send_contact_email(contact)
+        if not contact.sent:
+            return Response({'detail': 'Delivery has not been confirmed.'}, status=status.HTTP_202_ACCEPTED)
         return Response({'message': "Success"})
 
     def list(self, request, *args, **kwargs):

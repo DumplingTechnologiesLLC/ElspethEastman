@@ -29,6 +29,8 @@ The public contact form uses shared database quotas. `CONTACT_SUBMISSIONS_PER_CL
 
 The contact endpoint accepts request bodies up to 64 KiB and messages up to 4,000 characters. When a quota fills, the endpoint returns `429` with a `Retry-After` header in seconds.
 
+The inline form sends a UUIDv4 `Idempotency-Key` per message. Both contact routes share the receipt for 30 days. A retry with the same validated fields checks the original delivery without spending another quota slot or sending again. A sent message returns `200`, an unconfirmed delivery returns `202`, and changed content under the same key returns `409`. Older clients may omit the header. Check the contact and provider records before manually resending an unconfirmed message.
+
 ## Validate a deployed revision
 
 Run the [Playwright regression suite](e2e/README.md) before submitting a behavior change. Review intentional screenshot and API snapshot updates in the same PR. CI publishes its HTML report, failure screenshots, videos, and traces as artifacts for 14 days.

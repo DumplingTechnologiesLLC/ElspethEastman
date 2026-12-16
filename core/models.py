@@ -36,6 +36,8 @@ class ContactQuotaLock(models.Model):
 class ContactSubmission(models.Model):
     """A public contact submission admitted by the quotas."""
 
+    idempotency_key = models.UUIDField(null=True, unique=True)
+    contact = models.ForeignKey(Contact, null=True, on_delete=models.SET_NULL)
     client_key = models.CharField(max_length=64)
     accepted_at = models.DateTimeField(db_index=True)
 

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import json
 from threading import Barrier
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core import mail
 from django.db import OperationalError, connections
@@ -24,6 +25,47 @@ FORM = {"name": "Visitor", "email": "visitor@example.invalid", "message": "Hello
 class ContactQuotaTests(TestCase):
     def post_contact(self, address="203.0.113.1", **headers):
         return self.client.post(LEGACY_CONTACT, FORM, content_type="application/json", REMOTE_ADDR=address, **headers)
+
+    @override_settings(CONTACT_SUBMISSIONS_PER_DAY=1)
+    def test_confirmed_retry_across_routes_and_networks_does_not_send_or_charge_again(self):
+        key = str(uuid4())
+        self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 200)
+        request = APIRequestFactory().post(
+            V2_CONTACT, {**FORM, "name": " Visitor "}, format="json",
+            HTTP_IDEMPOTENCY_KEY=key, REMOTE_ADDR="203.0.113.10",
+        )
+        result = ContactViewSet.as_view({"post": "create"})(request)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data, {"message": "Success"})
+        self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=str(uuid4())).status_code, 429)
+        self.assertEqual(ContactSubmission.objects.count(), 1)
+        self.assertEqual(Contact.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_rejects_bad_keys_changed_payloads_and_replays_after_contact_deletion(self):
+        for key in ("", "invalid", "00000000-0000-1000-8000-000000000001"):
+            self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 400)
+        self.assertFalse(ContactSubmission.objects.exists())
+        key = str(uuid4())
+        self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 200)
+        for field in FORM:
+            changed = {**FORM, field: "new-" + FORM[field]}
+            response = self.client.post(LEGACY_CONTACT, changed, content_type="application/json",
+                                        HTTP_IDEMPOTENCY_KEY=key)
+            self.assertEqual(response.status_code, 409)
+        Contact.objects.get().delete()
+        self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 409)
+        self.assertEqual(ContactSubmission.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_unconfirmed_delivery_is_never_retried_automatically(self):
+        key = str(uuid4())
+        with patch("core.views.send_mail", return_value=0) as send:
+            self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 202)
+            self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 202)
+            send.assert_called_once()
+        self.assertFalse(Contact.objects.get().sent)
+        self.assertEqual(ContactSubmission.objects.count(), 1)
 
     @override_settings(CONTACT_SUBMISSIONS_PER_CLIENT_HOUR=1)
     def test_legacy_and_versioned_contact_share_the_same_quota(self):
@@ -124,8 +166,10 @@ class ContactQuotaTests(TestCase):
 
     @override_settings(CONTACT_SUBMISSIONS_PER_CLIENT_HOUR=1)
     def test_provider_failure_keeps_the_pending_contact_and_uses_the_reservation(self):
+        key = str(uuid4())
         with patch("core.views.send_mail", side_effect=RuntimeError("provider unavailable")), self.assertRaises(RuntimeError):
-            self.post_contact()
+            self.post_contact(HTTP_IDEMPOTENCY_KEY=key)
+        self.assertEqual(self.post_contact(HTTP_IDEMPOTENCY_KEY=key).status_code, 202)
         self.assertFalse(Contact.objects.get().sent)
         self.assertEqual(ContactSubmission.objects.count(), 1)
         self.assertEqual(self.post_contact().status_code, 429)
@@ -135,6 +179,27 @@ class ContactQuotaTests(TestCase):
 
 @override_settings(EMAIL_BACKEND=EMAIL_BACKEND, HEROKU=False, CONTACT_SUBMISSIONS_PER_DAY=3)
 class ConcurrentContactQuotaTests(TransactionTestCase):
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_racing_retries_acquire_one_receipt(self):
+        key = str(uuid4())
+        barrier = Barrier(4)
+
+        def send(_):
+            try:
+                barrier.wait(timeout=10)
+                return Client().post(LEGACY_CONTACT, FORM, content_type="application/json",
+                                     HTTP_IDEMPOTENCY_KEY=key).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            statuses = list(workers.map(send, range(4)))
+        self.assertIn(200, statuses)
+        self.assertTrue(set(statuses) <= {200, 202})
+        self.assertEqual(ContactSubmission.objects.count(), 1)
+        self.assertTrue(Contact.objects.get().sent)
+        self.assertEqual(len(mail.outbox), 1)
+
     @skipUnlessDBFeature("has_select_for_update")
     def test_parallel_requests_from_different_clients_cannot_exceed_the_same_budget(self):
         request_count = 8
