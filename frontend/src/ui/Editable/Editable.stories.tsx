@@ -21,6 +21,7 @@ const meta = {
   decorators: [withSurface],
   excludeStories: /.*View$/,
   args: {
+    inCollection: true,
     actions: editableView,
     label: 'identity label',
     children: 'Voice actor',

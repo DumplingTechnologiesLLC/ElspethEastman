@@ -178,6 +178,7 @@ export function PressPage({
               <div {...stylex.props(css.table)}>
                 {appearances.map((row) => (
                   <Editable
+                    inCollection
                     key={row.id}
                     actions={row.actions}
                     label={row.title}

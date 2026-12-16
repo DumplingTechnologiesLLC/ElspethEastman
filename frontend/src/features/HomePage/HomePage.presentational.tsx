@@ -197,6 +197,7 @@ export function HomePage({
           )}
           {identities.map((identity, index) => (
             <Editable
+              inCollection
               key={identity.id}
               label="identity label"
               actions={identity.actions}
