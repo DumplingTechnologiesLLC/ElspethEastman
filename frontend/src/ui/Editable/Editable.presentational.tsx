@@ -136,7 +136,7 @@ export function Editable({
     target.focus();
   }, [busy]);
   if (actions === null) return children;
-  const { disabled } = actions;
+  const { disabled, feature } = actions;
   const order = inCollection ? actions.order : null;
   return (
     <div
@@ -222,14 +222,35 @@ export function Editable({
             </button>
           </div>
         )}
-        {actions.feature !== null && (
+        {feature !== null && (
           <button
             type="button"
             {...stylex.props(css.button, css.feature)}
+            data-feature-row={order?.id}
             disabled={disabled}
-            onClick={actions.feature.apply}
+            onClick={async (event) => {
+              const button = event.currentTarget;
+              // The banner disappears on demotion. Capture its matching row
+              // before saving so a later navigation cannot redirect focus.
+              const row = inCollection
+                ? button
+                : Array.from(
+                    document.querySelectorAll<HTMLButtonElement>(
+                      '[data-feature-row]',
+                    ),
+                  ).find(
+                    (item) => item.dataset.featureRow === actions.order?.id,
+                  );
+              button.focus();
+              await feature.apply();
+              if (
+                document.activeElement === document.body ||
+                document.activeElement === button
+              )
+                (button.isConnected ? button : row)?.focus();
+            }}
           >
-            {actions.feature.label}
+            {feature.label}
           </button>
         )}
         <div {...stylex.props(css.cluster)}>
