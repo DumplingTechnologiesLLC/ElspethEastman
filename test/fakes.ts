@@ -95,6 +95,13 @@ export function fixturePorts() {
     pending,
     storageChanged: () => storageListener(),
     services: () =>
-      createServiceContainer({ http, tokens, identifiers, navigation, clock }),
+      createServiceContainer({
+        digestFile: (file) => file.text(),
+        http,
+        tokens,
+        identifiers,
+        navigation,
+        clock,
+      }),
   };
 }

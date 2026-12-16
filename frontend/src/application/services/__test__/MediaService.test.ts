@@ -12,6 +12,7 @@ function fixture(maxUploadBytes?: number) {
     repository,
     notifications,
     session,
+    (file) => file.text(),
     maxUploadBytes,
   );
   return { repository, notifications, session, service };
@@ -105,4 +106,16 @@ it('accepts the configured limit and rejects an extra byte before sending', asyn
     error: { detail: 'Choose an image no larger than 5 bytes.' },
   });
   expect(repository.upload).toHaveBeenCalledOnce();
+});
+
+it('discards a prepared upload if the session changed during fingerprinting', async () => {
+  const { session, repository, service } = fixture();
+  session.revision.mockReturnValueOnce(1).mockReturnValueOnce(2);
+  const result = await service.upload(input, () => 'key');
+  expect(result).toMatchObject({
+    ok: false,
+    error: { detail: expect.stringContaining('session changed') },
+  });
+  expect(repository.upload).not.toHaveBeenCalled();
+  expect(service.getSnapshot().uploading).toBe(false);
 });
