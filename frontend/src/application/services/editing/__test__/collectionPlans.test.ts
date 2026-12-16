@@ -492,3 +492,17 @@ it('hides stream captions and facts, preserving only the values that still belon
     expect.objectContaining({ image: null, metadata: [] }),
   );
 });
+
+it('requests responsive artwork when creating or editing a role, press item, or stream', () => {
+  for (const dto of [aVoiceoverDTO(), aPressDTO(), aStreamingDTO()]) {
+    const { plan } = fixture(toPageContent(dto));
+    for (const id of [null, '00000000-0000-4000-8000-000000000028']) {
+      expect(
+        plan({ type: PageCollection.ContentEntries, id })?.responsiveImage,
+      ).toBe(true);
+    }
+    expect(
+      plan({ type: PageCollection.ContentEntries, id: 'missing' }),
+    ).toBeNull();
+  }
+});

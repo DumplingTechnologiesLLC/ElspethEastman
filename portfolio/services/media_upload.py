@@ -12,7 +12,7 @@ from PIL import Image, ImageCms, ImageOps
 from rest_framework.exceptions import ValidationError
 
 from portfolio.models import MediaAsset, MediaMime
-from portfolio.services.responsive_images import portrait_variants
+from portfolio.services.responsive_images import image_variants
 
 
 IMAGE_FORMATS = {
@@ -146,7 +146,7 @@ def prepare_upload(upload, *, responsive=False):
                 encode_image(image, image_format, encoding_options, output)
             if output.tell() > settings.MEDIA_UPLOAD_MAX_BYTES:
                 raise ValidationError({"file": "The processed image exceeds the storage size limit. Resize it or export it in a smaller format and try again."})
-            variants = portrait_variants(output) if responsive else {}
+            variants = image_variants(output) if responsive else {}
             return PreparedImage(output.getvalue(), width, height, mime_type, extension, variants)
     except (Image.DecompressionBombWarning, Image.DecompressionBombError) as error:
         raise ValidationError({"file": DIMENSION_ERROR}) from error

@@ -269,3 +269,79 @@ it('retries a failed aggregate read without replacing the registered route', asy
   ).toBeVisible();
   await expect(page).toHaveURL('/voiceover');
 });
+
+it('fits work summaries, full detail headings and long metadata in narrow columns', async ({
+  page,
+}) => {
+  const press = await aggregate(page, 'press');
+  const coverage = 'entries' in press ? press.entries[0]! : null;
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/press?entry=' + coverage!.id);
+  const detail = page.locator('article');
+  await expect(
+    detail.getByRole('heading', { name: coverage!.title }),
+  ).toBeVisible();
+  const fits = () =>
+    detail.evaluate((article) => {
+      const heading = article.querySelector('h2')!;
+      const label = heading.previousElementSibling!;
+      const close = article.querySelector('button')!;
+      return (
+        label.getBoundingClientRect().top >=
+          close.getBoundingClientRect().bottom &&
+        [heading, label, ...article.querySelectorAll('dd,dt,p,a')].every(
+          (node) => node.scrollWidth <= node.clientWidth + 1,
+        )
+      );
+    });
+  expect(await fits()).toBe(true);
+  const voice = await aggregate(page, 'voiceover');
+  const role = 'roles' in voice ? voice.roles[0]! : null;
+  role!.metadata[0]!.value = 'CryptOfTheNecroDancer.com';
+  role!.title =
+    'A very long title for a character with an exceptionally long name '.repeat(
+      3,
+    );
+  await page.route('**/api/v2/pages/' + voice.page.id + '/', (route) =>
+    route.fulfill({ json: voice }),
+  );
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/voiceover');
+  await stablePage(page);
+  const summary = page.getByText(role!.description, { exact: true });
+  expect(
+    await summary.evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth + 1 &&
+        node.scrollHeight <= node.clientHeight + 1,
+    ),
+  ).toBe(true);
+  await page.getByRole('button', { name: /Open A very long title/ }).click();
+  await expect(detail.getByText(role!.metadata[0]!.value)).toBeVisible();
+  expect(await fits()).toBe(true);
+});
+
+it('shows the entire featured stream summary without a detail view', async ({
+  page,
+}) => {
+  const streaming = await aggregate(page, 'streaming');
+  const summary =
+    'Joining the push toward one million subscribers. Catch the full collaboration and Q&A over on Twitch.';
+  if ('clips' in streaming)
+    streaming.entries.find((row) => row.is_featured)!.description = summary;
+  await page.route('**/api/v2/pages/' + streaming.page.id + '/', (route) =>
+    route.fulfill({ json: streaming }),
+  );
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.goto('/streaming');
+  await stablePage(page);
+  const text = page.getByText(summary, { exact: true });
+  expect(
+    await text.evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth + 1 &&
+        node.getBoundingClientRect().bottom <=
+          node.closest('article')!.getBoundingClientRect().bottom,
+    ),
+  ).toBe(true);
+});

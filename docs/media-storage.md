@@ -20,11 +20,11 @@ An upload creates an unattached asset. Saving its owning page or card attaches i
 
 Before rollout, verify upload, attachment, and public retrieval against the staging bucket, then replace/restart the staging app and confirm retrieval still succeeds. This PR only adds configuration and code; it provisions no infrastructure and changes no live environment settings.
 
-## Home portraits
+## Responsive artwork
 
-The Home hero editor adds `responsive=true` to the authenticated upload. The server generates WebP copies from the sanitized image at widths of 480, 800, 1,200, 1,600 and 2,048 pixels. It skips sizes at or above the original width and stops before the copies together exceed 3 MiB. Each upload can create up to five extra objects. Public requests select an existing source through `srcset` and never trigger resizing.
+The Home hero and the Voiceover, Press and Streaming entry editors add `responsive=true` to the authenticated upload. The server generates WebP copies from the sanitized image at widths of 480, 800, 1,200, 1,600 and 2,048 pixels. It skips sizes at or above the original width and stops before the copies together exceed 3 MiB. Each upload can create up to five extra objects. Public requests select an existing source through `srcset` and never trigger resizing.
 
-Migration `0014_responsive_media` records each copy's storage name alongside its original. Include these names in any future asset cleanup. Existing uploads keep their original URLs and gain responsive copies when uploaded again through the Home editor. The bundled portrait ships with precomputed WebP files alongside `portfolio/static/portfolio/v1/home.jpg`. Regenerate them with `portfolio.services.responsive_images.portrait_variants` when replacing that source.
+Migration `0014_responsive_media` records each copy's storage name alongside its original. Include these names in any future asset cleanup. Existing uploads keep their original URLs and gain responsive copies when uploaded again through one of these editors. The bundled portrait ships with precomputed WebP files alongside `portfolio/static/portfolio/v1/home.jpg`. Regenerate them with `portfolio.services.responsive_images.image_variants` when replacing that source.
 
 ## CMS image previews
 

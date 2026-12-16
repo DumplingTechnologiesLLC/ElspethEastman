@@ -1,4 +1,4 @@
-"""Fixed, precomputed Home portrait sizes. Public reads never invoke an encoder."""
+"""Precomputed sizes for the Home portrait and portfolio entries. Public reads never invoke an encoder."""
 
 from contextlib import ExitStack
 from io import BytesIO
@@ -6,11 +6,11 @@ from io import BytesIO
 from PIL import Image
 
 
-PORTRAIT_WIDTHS = (480, 800, 1200, 1600, 2048)
+RESPONSIVE_WIDTHS = (480, 800, 1200, 1600, 2048)
 MAX_VARIANT_BYTES = 3 * 1024 * 1024
 
 
-def portrait_variants(source):
+def image_variants(source):
     """Resize the oriented, sanitized image without upscaling or copying metadata."""
     variants = {}
     remaining = MAX_VARIANT_BYTES
@@ -21,7 +21,7 @@ def portrait_variants(source):
         if image.mode != mode:
             image = stack.enter_context(image.convert(mode))
         image.info.clear()
-        for width in PORTRAIT_WIDTHS:
+        for width in RESPONSIVE_WIDTHS:
             if width >= image.width:
                 break
             height = max(1, round(image.height * width / image.width))

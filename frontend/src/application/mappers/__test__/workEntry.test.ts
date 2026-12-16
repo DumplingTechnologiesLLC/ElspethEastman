@@ -5,7 +5,12 @@ import { toContentEntry } from '../contentEntry';
 import { workEntry } from '../workEntry';
 it('projects public data and canonical feature intents without copying server metadata IDs', () => {
   const { page, editor } = mockServices();
-  const entry = toContentEntry(anEntryDTO());
+  const dto = anEntryDTO();
+  dto.image!.asset.sources = [
+    { width: 480, url: '/small.webp' },
+    { width: 800, url: '/medium.webp' },
+  ];
+  const entry = toContentEntry(dto);
   const publicView = workEntry(
     entry,
     page,
@@ -17,7 +22,10 @@ it('projects public data and canonical feature intents without copying server me
   expect(publicView).toMatchObject({
     actions: null,
     badge: null,
-    image: { altText: 'Portrait' },
+    image: {
+      altText: 'Portrait',
+      srcSet: '/small.webp 480w, /medium.webp 800w',
+    },
     metadata: [{ key: 'details', label: 'Details', value: 'Character detail' }],
   });
   expect(publicView.metadata[0]).not.toHaveProperty('id');

@@ -121,6 +121,7 @@ const css = stylex.create({
     margin: 0,
   },
   badge: {
+    pointerEvents: 'none',
     position: 'absolute',
     top: 10,
     left: 10,
@@ -143,7 +144,7 @@ export function CoverageCard({
 }) {
   const [active, setActive] = useState(false);
   return (
-    <Editable label={entry.title} actions={entry.actions} placement="inside">
+    <Editable label={entry.title} actions={entry.actions}>
       <article
         {...stylex.props(css.card)}
         onMouseEnter={() => setActive(true)}
@@ -159,6 +160,12 @@ export function CoverageCard({
             <img
               {...stylex.props(css.image, active && css.active)}
               src={entry.image.url}
+              srcSet={entry.image.srcSet}
+              sizes={
+                featured
+                  ? '(max-width: 760px) 100vw, 59vw'
+                  : '(max-width: 760px) 100vw, 30vw'
+              }
               alt={entry.image.altText}
               loading={featured ? 'eager' : 'lazy'}
             />

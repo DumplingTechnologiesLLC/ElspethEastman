@@ -18,7 +18,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
     order: { ...editableView.order!, up, down, drop },
   };
   const view = render(
-    <Editable actions={actions} label="role" placement="inside">
+    <Editable actions={actions} label="role">
       Role content
     </Editable>,
   );
@@ -39,7 +39,12 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
     getData: (key: string) => data.get(key) ?? '',
     effectAllowed: '',
   };
+  expect(wrapper).not.toHaveAttribute('draggable');
   fireEvent.dragStart(wrapper, { dataTransfer: transfer });
+  expect(data.size).toBe(0);
+  const grip = screen.getByTitle('Drag to reorder');
+  expect(grip).toHaveAttribute('draggable', 'true');
+  fireEvent.dragStart(grip, { dataTransfer: transfer });
   expect(transfer.effectAllowed).toBe('move');
   fireEvent.dragOver(wrapper);
   fireEvent.drop(wrapper, { dataTransfer: transfer });
@@ -72,7 +77,10 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
     </Editable>,
   );
   expect(screen.getByRole('button', { name: 'Edit role' })).toBeDisabled();
-  fireEvent.dragStart(wrapper, { dataTransfer: transfer });
+  expect(grip).toHaveAttribute('draggable', 'false');
+  data.clear();
+  fireEvent.dragStart(grip, { dataTransfer: transfer });
+  expect(data.size).toBe(0);
   fireEvent.dragOver(wrapper);
   fireEvent.drop(wrapper, { dataTransfer: transfer });
   view.rerender(

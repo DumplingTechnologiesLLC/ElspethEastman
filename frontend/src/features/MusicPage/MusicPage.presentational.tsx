@@ -43,13 +43,24 @@ const css = stylex.create({
     gridRow: { default: 1, '@media (max-width: 760px)': 2 },
     paddingBottom: { default: 68, '@media (max-width: 760px)': 20 },
   },
-  practiceImage: {
-    position: 'relative',
-    minWidth: 0,
-    height: { default: 446.2, '@media (max-width: 760px)': 300 },
+  figure: { margin: 0, minWidth: 0 },
+  practiceFigure: {
     gridColumn: { default: 2, '@media (max-width: 760px)': 1 },
     gridRow: 1,
+  },
+  practiceImage: {
+    position: 'relative',
+    height: { default: 446.2, '@media (max-width: 760px)': 300 },
     overflow: 'hidden',
+  },
+  caption: {
+    fontFamily: tokens.sans,
+    fontSize: 12,
+    lineHeight: 1.5,
+    color: tokens.secondary,
+    padding: '8px 18px',
+    whiteSpace: 'pre-line',
+    overflowWrap: 'anywhere',
   },
   image: {
     width: '100%',
@@ -225,11 +236,7 @@ export function MusicPage({
         <div {...stylex.props(css.section)}>
           <h2 {...stylex.props(css.practiceLabel)}>Current practice</h2>
           {practice !== null && (
-            <Editable
-              label="current practice"
-              actions={practice.actions}
-              placement="inside"
-            >
+            <Editable label="current practice" actions={practice.actions}>
               <section
                 {...stylex.props(css.practice)}
                 aria-label="Current practice"
@@ -260,14 +267,21 @@ export function MusicPage({
                     </ActionLink>
                   </div>
                 </div>
-                <div {...stylex.props(css.practiceImage)}>
-                  <img
-                    {...stylex.props(css.image)}
-                    src={practice.image.url}
-                    alt={practice.image.altText}
-                  />
-                  <div {...stylex.props(css.scrim)} />
-                </div>
+                <figure {...stylex.props(css.figure, css.practiceFigure)}>
+                  <div {...stylex.props(css.practiceImage)}>
+                    <img
+                      {...stylex.props(css.image)}
+                      src={practice.image.url}
+                      alt={practice.image.altText}
+                    />
+                    <div {...stylex.props(css.scrim)} />
+                  </div>
+                  {practice.image.caption !== '' && (
+                    <figcaption {...stylex.props(css.caption)}>
+                      {practice.image.caption}
+                    </figcaption>
+                  )}
+                </figure>
               </section>
             </Editable>
           )}
@@ -280,18 +294,25 @@ export function MusicPage({
             {releases.map((row) => (
               <Editable key={row.id} label={row.title} actions={row.actions}>
                 <article {...stylex.props(css.release)}>
-                  <div {...stylex.props(css.artwork)}>
-                    <img
-                      {...stylex.props(css.image)}
-                      src={row.image.url}
-                      alt={row.image.altText}
-                      loading="lazy"
-                    />
-                    <div {...stylex.props(css.artworkScrim)} />
-                    <p {...stylex.props(css.artworkTitle)}>
-                      {row.artworkTitle}
-                    </p>
-                  </div>
+                  <figure {...stylex.props(css.figure)}>
+                    <div {...stylex.props(css.artwork)}>
+                      <img
+                        {...stylex.props(css.image)}
+                        src={row.image.url}
+                        alt={row.image.altText}
+                        loading="lazy"
+                      />
+                      <div {...stylex.props(css.artworkScrim)} />
+                      <p {...stylex.props(css.artworkTitle)}>
+                        {row.artworkTitle}
+                      </p>
+                    </div>
+                    {row.image.caption !== '' && (
+                      <figcaption {...stylex.props(css.caption)}>
+                        {row.image.caption}
+                      </figcaption>
+                    )}
+                  </figure>
                   <div {...stylex.props(css.releaseBody)}>
                     <div {...stylex.props(css.details)}>
                       <p {...stylex.props(css.eyebrow)}>{row.eyebrow}</p>

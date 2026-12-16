@@ -750,9 +750,24 @@ it('rejects corrupt media without replacing the current image, then associates a
     '/api/v2/content/entries/' + entry!.id + '/',
   );
   const after = await aggregate(page, 'voiceover');
-  expect('roles' in after ? after.roles[0]!.image!.asset.id : 0).not.toBe(
-    entry!.image!.asset.id,
+  const asset = 'roles' in after ? after.roles[0]!.image!.asset : null;
+  expect(asset!.id).not.toBe(entry!.image!.asset.id);
+  expect(asset!.sources?.[0]?.width).toBe(480);
+  // Measure the public page separately from the CMS preview.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const requests: string[] = [];
+  page.on('request', (request) =>
+    requests.push(new URL(request.url()).pathname),
   );
+  await page.goto('/voiceover');
+  const image = page.getByRole('img', { name: 'New Tristana artwork' });
+  await image.scrollIntoViewIfNeeded();
+  await image.evaluate((node) => (node as HTMLImageElement).decode());
+  const selected = await image.evaluate(
+    (node) => new URL((node as HTMLImageElement).currentSrc).pathname,
+  );
+  expect(selected).toBe(new URL(asset!.sources![0]!.url, page.url()).pathname);
+  expect(requests).not.toContain(new URL(asset!.url, page.url()).pathname);
 });
 
 it('allows native date navigation and distinguishes a partial publication date from a deliberate clear', async ({
