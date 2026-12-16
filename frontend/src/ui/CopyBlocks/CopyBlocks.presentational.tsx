@@ -66,7 +66,12 @@ export function CopyBlocks({
       {blocks.map((block) => {
         const Element = elements[block.kind];
         return (
-          <Editable key={block.key} label="text block" actions={block.actions}>
+          <Editable
+            inCollection
+            key={block.key}
+            label="text block"
+            actions={block.actions}
+          >
             <Element {...stylex.props(treatments[block.kind])}>
               {block.text}
             </Element>
