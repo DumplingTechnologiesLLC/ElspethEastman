@@ -70,6 +70,9 @@ export function imageView(
     ? null
     : {
         url: image.image.asset.url,
+        srcSet: image.image.asset.sources
+          ?.map(({ url, width }) => `${url} ${width}w`)
+          .join(', '),
         altText: image.image.altText,
         caption: image.image.caption,
         actions: editing
