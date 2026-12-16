@@ -82,13 +82,25 @@ function httpUrl(input: string): boolean {
     return false;
   }
 }
-export function validateDraft(draft: ContentDraft): ContentFailure | null {
+export function validateDraft(
+  draft: ContentDraft,
+  attributionLocked = false,
+): ContentFailure | null {
   const errors = new Map<string, readonly string[]>();
   for (const item of draft.fields) {
     if (item.required && item.value.trim() === '')
       errors.set(item.key, ['This field is required.']);
     else if (item.value !== '' && item.kind === 'url' && !httpUrl(item.value))
       errors.set(item.key, ['Enter an HTTP or HTTPS URL.']);
+    else if (
+      draft.image !== null &&
+      !attributionLocked &&
+      (item.key === Key.Credit || item.key === Key.SourceUrl) &&
+      item.value.trim() !== ''
+    )
+      errors.set(item.key, [
+        'Upload an image to save its credit and source, or clear both fields before publishing.',
+      ]);
     else if (item.kind === 'select' && !item.options.includes(item.value))
       errors.set(item.key, ['Choose one of the available options.']);
     else if (

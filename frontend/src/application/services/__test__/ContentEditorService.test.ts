@@ -159,6 +159,21 @@ it('keeps ordered metadata keys stable, protects required rows, and enforces the
   expect(service.getSnapshot().draft).toBe(rich);
 });
 
+it('reserves deleted original and new fact keys until the draft closes', () => {
+  const { service } = fixture(rich);
+  service.open({ type: 'settings' });
+  service.removeRow('detail-1');
+  service.addRow();
+  expect(service.getSnapshot().draft!.rows!.items.at(-1)!.key).toBe('detail-2');
+  service.removeRow('detail-2');
+  service.addRow();
+  expect(service.getSnapshot().draft!.rows!.items.at(-1)!.key).toBe('detail-3');
+  service.cancel();
+  service.open({ type: 'settings' });
+  service.addRow();
+  expect(service.getSnapshot().draft!.rows!.items.at(-1)!.key).toBe('detail-2');
+});
+
 it('contains image/row/delete actions when their resource does not support them', async () => {
   const draft = emptyDraft('Add', [], false);
   const { service, planFor, remove } = fixture(draft);
@@ -173,6 +188,61 @@ it('contains image/row/delete actions when their resource does not support them'
   await service.remove();
   expect(service.getSnapshot().draft).toBe(draft);
   expect(remove).not.toHaveBeenCalled();
+});
+
+it('prevents cancellation or replacement while publishing or deleting, then releases the draft on failure', async () => {
+  const { service, save, remove } = fixture(rich);
+  service.open({ type: 'settings' });
+  service.change(Key.Title, 'Keep this');
+  save.mockResolvedValueOnce(rejectContent('Publish failed'));
+  const publishing = service.save();
+  service.cancel();
+  service.open({ type: 'practice' });
+  expect(service.getSnapshot().saving).toBe(true);
+  await publishing;
+  expect(service.getSnapshot().error?.detail).toBe('Publish failed');
+  expect(value(service.getSnapshot().draft!, Key.Title)).toBe('Keep this');
+  service.confirmDelete(true);
+  remove.mockResolvedValueOnce(rejectContent('Delete failed'));
+  const deleting = service.remove();
+  service.cancel();
+  expect(service.getSnapshot().confirmingDelete).toBe(true);
+  await deleting;
+  expect(service.getSnapshot().error?.detail).toBe('Delete failed');
+  service.cancel();
+  expect(service.getSnapshot().draft).toBeNull();
+});
+
+it('retains unsaved attribution after a failed upload until retried or cleared', async () => {
+  const { service, save, upload } = fixture({
+    ...rich,
+    image: { asset, required: true },
+  });
+  service.open({ type: 'settings' });
+  service.change(Key.AltText, 'Portrait');
+  service.change(Key.Credit, 'New credit');
+  await service.save();
+  expect(service.getSnapshot().error?.fields[Key.Credit]).toBeDefined();
+  service.change(Key.Credit, '');
+  service.change(Key.SourceUrl, 'https://example.invalid/source');
+  upload.mockResolvedValueOnce(rejectContent('Upload failed'));
+  await service.upload(file);
+  service.change(Key.Title, 'Unrelated change');
+  await service.save();
+  expect(save).not.toHaveBeenCalled();
+  expect(service.getSnapshot().error?.fields[Key.SourceUrl]).toBeDefined();
+  expect(value(service.getSnapshot().draft!, Key.SourceUrl)).toBe(
+    'https://example.invalid/source',
+  );
+  service.change(Key.SourceUrl, '');
+  await service.save();
+  expect(save).toHaveBeenCalledOnce();
+  service.open({ type: 'settings' });
+  service.change(Key.Credit, 'Photographer');
+  await service.upload(file);
+  service.change(Key.AltText, 'New portrait');
+  await service.save();
+  expect(save).toHaveBeenCalledTimes(2);
 });
 
 it('guards duplicate writes and requires explicit deletion confirmation', async () => {
@@ -247,7 +317,7 @@ it('uploads an unattached asset while retaining concurrent field edits and conta
   expect(service.getSnapshot().draft!.image!.asset).toBeNull();
 });
 
-it('ignores a late save or upload after cancellation and reopening', async () => {
+it('ignores a late save after unmount and a late upload after cancellation', async () => {
   const { service, save, upload } = fixture(rich);
   service.open({ type: 'settings' });
   let finishSave!: (result: ContentResult<unknown>) => void;
@@ -258,7 +328,7 @@ it('ignores a late save or upload after cancellation and reopening', async () =>
       }),
   );
   const pending = service.save();
-  service.cancel();
+  service.cancel('unmount');
   service.open({ type: 'practice' });
   service.change(Key.Title, 'New editor');
   finishSave({ ok: true, value: {} });
