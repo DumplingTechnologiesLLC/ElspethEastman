@@ -1,3 +1,4 @@
+import type { ImageUse } from '../../domain/models/MediaAsset';
 import type { PageContent } from '../../domain/models/PageContent';
 import { PageCollection } from '../../domain/models/PageCollection';
 import type { PageController } from '../../domain/ports/PageController';
@@ -58,6 +59,17 @@ export function identityViews(
       : null,
   }));
 }
+export function imagePresentation(image: ImageUse): Omit<ImageView, 'actions'> {
+  return {
+    url: image.asset.url,
+    srcSet: image.asset.sources
+      ?.map(({ url, width }) => `${url} ${width}w`)
+      .join(', '),
+    altText: image.altText,
+    caption: image.caption,
+  };
+}
+
 export function imageView(
   content: PageContent,
   key: string,
@@ -69,9 +81,7 @@ export function imageView(
   return image === undefined
     ? null
     : {
-        url: image.image.asset.url,
-        altText: image.image.altText,
-        caption: image.image.caption,
+        ...imagePresentation(image.image),
         actions: editing
           ? editActions(editor, { type: 'image', key }, disabled, false)
           : null,

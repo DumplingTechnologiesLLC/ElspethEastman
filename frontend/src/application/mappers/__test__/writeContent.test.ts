@@ -186,6 +186,7 @@ it('maps complete practice values and copies collection order while preserving h
     pageId: '00000000-0000-4000-8000-000000000002',
     collection: PageCollection.ContentEntries,
     section: null,
+    expectedIds: [ids[1]!, ids[0]!],
     orderedIds: ids,
   });
   ids.reverse();
@@ -193,6 +194,10 @@ it('maps complete practice values and copies collection order while preserving h
     page_id: '00000000-0000-4000-8000-000000000002',
     collection: 'content_entries',
     section: null,
+    expected_ids: [
+      '00000000-0000-4000-8000-000000000028',
+      '00000000-0000-4000-8000-000000000029',
+    ],
     ordered_ids: [
       '00000000-0000-4000-8000-000000000029',
       '00000000-0000-4000-8000-000000000028',
@@ -202,18 +207,22 @@ it('maps complete practice values and copies collection order while preserving h
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: '00000000-0000-4000-8000-000000000028',
+      expectedItemId: null,
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: '00000000-0000-4000-8000-000000000028',
+    expected_item_id: null,
   });
   expect(
     writeFeature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000002',
     item_id: null,
+    expected_item_id: '00000000-0000-4000-8000-000000000028',
   });
 });

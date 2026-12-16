@@ -33,7 +33,7 @@ export interface PageCollectionController<TRecord, TInput extends PageScope> {
 
 export interface PageController extends Readable<PageContentState> {
   readonly pageId: PageId;
-  start: () => Unsubscribe;
+  start: (editor?: boolean) => Unsubscribe;
   load: () => Promise<void>;
   metadata: (input: PageMetadataInput) => Promise<ContentResult<Page>>;
   copy: {
