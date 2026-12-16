@@ -26,6 +26,9 @@ export enum EditorFieldKey {
   ArtworkTitle = 'artworkTitle',
   CopyKind = 'kind',
 }
+export function isImageDescription(key: EditorFieldKey) {
+  return key === EditorFieldKey.AltText || key === EditorFieldKey.Caption;
+}
 export type EditorInputKind =
   'text' | 'textarea' | 'url' | 'datetime-local' | 'select';
 export interface EditorField {

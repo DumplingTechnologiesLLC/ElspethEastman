@@ -100,15 +100,20 @@ it('preserves an unchanged action and can replace or clear it independently', as
   await settings.save(fill(settings.draft, Key.ActionLabel, 'Listen'));
   expect(page.metadata).toHaveBeenLastCalledWith({
     primaryAction: { label: 'Listen', url },
+    expectedPrimaryAction: { label: 'Reel', url },
   });
   await settings.save(fill(settings.draft, Key.ActionUrl, url + '-new'));
   expect(page.metadata).toHaveBeenLastCalledWith({
     primaryAction: { label: 'Reel', url: url + '-new' },
+    expectedPrimaryAction: { label: 'Reel', url },
   });
   await settings.save(
     fill(fill(settings.draft, Key.ActionLabel, ''), Key.ActionUrl, ''),
   );
-  expect(page.metadata).toHaveBeenLastCalledWith({ primaryAction: null });
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    primaryAction: null,
+    expectedPrimaryAction: { label: 'Reel', url },
+  });
 });
 
 it('saves contextual image uses without exposing server asset objects or slot keys to editing', async () => {
@@ -165,9 +170,13 @@ it('creates text with a unique hidden key and updates/deletes by immutable key a
     key: 'intro-one',
     kind: 'body',
     value: 'Updated',
+    expectedRevision: 'original-copy-revision',
   });
   await edit.remove!();
-  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith('intro-one');
+  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith(
+    'intro-one',
+    'original-copy-revision',
+  );
   expect(value(edit.draft, Key.Value)).toBe('<b>Plain text</b>');
   expect(create.draft.fields).not.toContainEqual(
     expect.objectContaining({ key: 'key' }),
@@ -198,9 +207,15 @@ it.each([PageCollection.Eyebrows, PageCollection.Trivia] as const)(
     await edit.remove!();
     expect(page[type].update).toHaveBeenCalledWith(
       id,
-      expect.objectContaining({ label: voice[type][0]!.label }),
+      expect.objectContaining({
+        label: voice[type][0]!.label,
+        expectedRevision: voice[type][0]!.revision,
+      }),
     );
-    expect(page[type].remove).toHaveBeenCalledWith(id);
+    expect(page[type].remove).toHaveBeenCalledWith(
+      id,
+      voice[type][0]!.revision,
+    );
     expect(
       plan({ type, id: '00000000-0000-4000-8000-0000000003e7' }),
     ).toBeNull();
@@ -243,4 +258,17 @@ it('allocates independent copy keys for cached editor plans and keeps the key st
   expect(second.page.copy.create.mock.calls[0]![0].key).not.toBe(key);
   await a.save(fill(a.draft, Key.Value, 'Retry preserved draft'));
   expect(first.page.copy.create.mock.calls[1]![0].key).toBe(key);
+});
+
+it('guards creating the first page action against a concurrent selection', async () => {
+  const { page, plan } = fixture(voice);
+  const settings = plan({ type: 'settings' })!;
+  const url = 'https://example.invalid/new';
+  await settings.save(
+    fill(fill(settings.draft, Key.ActionLabel, 'Watch'), Key.ActionUrl, url),
+  );
+  expect(page.metadata).toHaveBeenCalledWith({
+    primaryAction: { label: 'Watch', url },
+    expectedPrimaryAction: null,
+  });
 });

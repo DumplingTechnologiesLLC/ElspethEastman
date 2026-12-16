@@ -53,7 +53,10 @@ export function sharedPlan(
               : {}),
             ...(hasAction &&
             (changed(Key.ActionLabel) || changed(Key.ActionUrl))
-              ? { primaryAction: actionInput(draft) }
+              ? {
+                  primaryAction: actionInput(draft),
+                  expectedPrimaryAction: actionInput(initial),
+                }
               : {}),
           };
           if (Object.keys(changes).length === 0)
@@ -106,17 +109,19 @@ export function sharedPlan(
           ],
           copy !== null,
         ),
-        save: (draft) => {
+        save: (draft, intent) => {
           const input = {
             key,
             kind: kinds.find((kind) => kind === value(draft, Key.CopyKind))!,
             value: value(draft, Key.Value),
           };
           return copy === null
-            ? page.copy.create({ ...input, section: target.section })
-            : page.copy.update(input);
+            ? page.copy.create({ ...input, section: target.section, ...intent })
+            : page.copy.update({ ...input, expectedRevision: copy.revision });
         },
-        ...(copy === null ? {} : { remove: () => page.copy.remove(key) }),
+        ...(copy === null
+          ? {}
+          : { remove: () => page.copy.remove(key, copy.revision) }),
       };
     }
     case PageCollection.Eyebrows:

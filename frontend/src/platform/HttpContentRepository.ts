@@ -2,7 +2,7 @@ import type {
   ContentRepository,
   OwnedCollectionRepository,
 } from '../domain/ports/ContentRepository';
-import type { Http } from '../domain/ports/Http';
+import type { Http, WriteCondition } from '../domain/ports/Http';
 import type { ContentResult } from '../domain/models/ContentResult';
 import type { Method } from '../domain/models/Method';
 import type { PageScope } from '../domain/models/Page';
@@ -130,9 +130,21 @@ export class HttpContentRepository implements ContentRepository {
     >('/api/v2/bio/current/', writeCurrentItem, toCurrentItem);
   }
 
-  private send<T>(path: string, method: Method, body: unknown) {
+  private send<T>(
+    path: string,
+    method: Method,
+    body: unknown,
+    condition?: WriteCondition,
+  ) {
     return this.http
-      .request<T>(path, method, body, method !== 'GET', 'content')
+      .request<T>(
+        path,
+        method,
+        body,
+        method !== 'GET',
+        'content',
+        ...(condition ? ([condition] as const) : []),
+      )
       .catch(() => ({ status: null, data: null }));
   }
 
@@ -141,8 +153,14 @@ export class HttpContentRepository implements ContentRepository {
     method: Method,
     body: unknown,
     map: (dto: DTO) => T,
+    idempotencyKey?: string,
   ): Promise<ContentResult<T>> {
-    const reply = await this.send<DTO>(path, method, body);
+    const reply = await this.send<DTO>(
+      path,
+      method,
+      body,
+      idempotencyKey ? { idempotencyKey } : undefined,
+    );
     if (
       reply.status !== null &&
       reply.status >= 200 &&
@@ -165,8 +183,16 @@ export class HttpContentRepository implements ContentRepository {
     return { ok: false, error: toContentFailure(reply.status, reply.data) };
   }
 
-  private async remove(path: string): Promise<ContentResult<void>> {
-    const reply = await this.send(path, 'DELETE', undefined);
+  private async remove(
+    path: string,
+    expectedRevision?: string,
+  ): Promise<ContentResult<void>> {
+    const reply = await this.send(
+      path,
+      'DELETE',
+      undefined,
+      expectedRevision ? { expectedRevision } : undefined,
+    );
     return reply.status === 204
       ? { ok: true, value: undefined }
       : { ok: false, error: toContentFailure(reply.status, reply.data) };
@@ -184,10 +210,11 @@ export class HttpContentRepository implements ContentRepository {
           'POST',
           { page_id: input.pageId, ...write(input) },
           map,
+          input.idempotencyKey,
         ),
       update: (id, input) =>
         this.read(`${path}${id}/`, 'PATCH', write(input), map),
-      remove: (id) => this.remove(`${path}${id}/`),
+      remove: (id, revision) => this.remove(`${path}${id}/`, revision),
     };
   }
 
@@ -206,7 +233,13 @@ export class HttpContentRepository implements ContentRepository {
     );
   readonly copy: ContentRepository['copy'] = {
     create: (input) =>
-      this.read('/api/v2/pages/copy/', 'POST', writeCopy(input), toPageCopy),
+      this.read(
+        '/api/v2/pages/copy/',
+        'POST',
+        writeCopy(input),
+        toPageCopy,
+        input.idempotencyKey,
+      ),
     update: (input) =>
       this.read(
         '/api/v2/pages/copy/',
@@ -214,9 +247,10 @@ export class HttpContentRepository implements ContentRepository {
         writeCopyChanges(input),
         toPageCopy,
       ),
-    remove: ({ pageId, key }) =>
+    remove: ({ pageId, key }, revision) =>
       this.remove(
         `/api/v2/pages/copy/?${new URLSearchParams({ page_id: String(pageId), key })}`,
+        revision,
       ),
   };
   image: ContentRepository['image'] = (input) =>
@@ -252,6 +286,12 @@ export class HttpContentRepository implements ContentRepository {
     body.append('file', input.file);
     body.append('credit', input.credit);
     body.append('source_url', input.sourceUrl);
-    return this.read('/api/v2/media/assets/', 'POST', body, toMediaAsset);
+    return this.read(
+      '/api/v2/media/assets/',
+      'POST',
+      body,
+      toMediaAsset,
+      input.idempotencyKey,
+    );
   };
 }

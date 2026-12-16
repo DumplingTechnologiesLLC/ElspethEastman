@@ -9,7 +9,8 @@ import type {
 } from '../../../domain/models/ContentEditor';
 import type { ContentResult } from '../../../domain/models/ContentResult';
 import type { MediaAsset } from '../../../domain/models/MediaAsset';
-import type { MediaController } from '../../../domain/ports/MediaController';
+import type { ContentRepository } from '../../../domain/ports/ContentRepository';
+import { MediaService } from '../MediaService';
 import { rejectContent } from '../../../domain/models/ContentResult';
 import { emptyDraft, field, imageFields, value } from '../editing/draft';
 import type { EditorPlan } from '../editing/EditorPlan';
@@ -24,7 +25,7 @@ function fixture(
     true,
   ),
 ) {
-  const { notifications } = mockServices();
+  const { notifications, session } = mockServices();
   const save = vi
     .fn<EditorPlan['save']>()
     .mockResolvedValue({ ok: true, value: {} });
@@ -32,15 +33,35 @@ function fixture(
     .fn<NonNullable<EditorPlan['remove']>>()
     .mockResolvedValue({ ok: true, value: undefined });
   const upload = vi
-    .fn<MediaController['upload']>()
+    .fn<ContentRepository['upload']>()
     .mockResolvedValue({ ok: true, value: asset });
   const planFor = vi.fn<(target: EditorTarget) => EditorPlan | null>(() => ({
     draft,
     save,
     remove,
   }));
-  const service = new ContentEditorService(planFor, { upload }, notifications);
-  return { service, save, remove, upload, planFor, notifications };
+  let sequence = 0;
+  const digest = vi.fn((input: File) => input.text());
+  const media = new MediaService(
+    { upload },
+    notifications,
+    session,
+    digest,
+    10,
+  );
+  const service = new ContentEditorService(planFor, media, notifications, {
+    next: () => String(++sequence),
+  });
+  return {
+    service,
+    save,
+    remove,
+    upload,
+    planFor,
+    notifications,
+    digest,
+    media,
+  };
 }
 const rich = {
   ...emptyDraft(
@@ -217,9 +238,9 @@ it('retains unsaved attribution after a failed upload until retried or cleared',
   await service.save();
   expect(save).toHaveBeenCalledOnce();
   service.open({ type: 'settings' });
-  service.change(Key.AltText, 'New portrait');
   service.change(Key.Credit, 'Photographer');
   await service.upload(file);
+  service.change(Key.AltText, 'New portrait');
   await service.save();
   expect(save).toHaveBeenCalledTimes(2);
 });
@@ -270,6 +291,7 @@ it('uploads an unattached asset while retaining concurrent field edits and conta
   await service.save();
   await service.remove();
   expect(save).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
   resolve({ ok: true, value: asset });
   await pending;
   expect(service.getSnapshot().draft!.image!.asset).toBe(asset);
@@ -277,13 +299,17 @@ it('uploads an unattached asset while retaining concurrent field edits and conta
     'New description',
   );
   expect(upload).toHaveBeenCalledExactlyOnceWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: '',
     sourceUrl: '',
   });
+  await service.upload(file);
+  expect(upload).toHaveBeenCalledOnce();
+  service.removeImage();
   upload.mockResolvedValueOnce(rejectContent('Upload failed'));
   await service.upload(file);
-  expect(service.getSnapshot().draft!.image!.asset).toBe(asset);
+  expect(service.getSnapshot().draft!.image!.asset).toBeNull();
   upload.mockRejectedValueOnce(new Error('Offline'));
   await service.upload(file);
   expect(service.getSnapshot().error?.detail).toContain('Could not upload');
@@ -316,6 +342,7 @@ it('ignores a late save after unmount and a late upload after cancellation', asy
       }),
   );
   const uploading = service.upload(file);
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
   service.cancel();
   service.open({ type: 'settings' });
   finishUpload({ ok: true, value: asset });
@@ -344,6 +371,7 @@ it('keeps committed attribution immutable until the image is removed for replace
   expect(value(service.getSnapshot().draft!, Key.SourceUrl)).toBe(
     'https://example.invalid/chosen',
   );
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
   release();
   await pending;
   expect(service.getSnapshot().attributionLocked).toBe(true);
@@ -362,12 +390,151 @@ it('keeps committed attribution immutable until the image is removed for replace
   );
   service.removeImage();
   expect(service.getSnapshot().attributionLocked).toBe(false);
+  expect(value(service.getSnapshot().draft!, Key.Credit)).toBe('');
+  expect(value(service.getSnapshot().draft!, Key.SourceUrl)).toBe('');
   service.change(Key.Credit, 'Replacement credit');
   service.change(Key.SourceUrl, 'https://example.invalid/replacement');
   await service.upload(file);
   expect(upload).toHaveBeenLastCalledWith({
+    idempotencyKey: expect.any(String),
     file,
     credit: 'Replacement credit',
     sourceUrl: 'https://example.invalid/replacement',
   });
+});
+
+it('keeps separate creation and upload keys through ambiguous failures and rotates them for new work', async () => {
+  const { service, save, upload } = fixture({
+    ...rich,
+    image: { asset: null, required: false },
+  });
+  service.open({ type: 'settings' });
+  upload.mockRejectedValueOnce(new Error('Connection lost'));
+  await service.upload(file);
+  await service.upload(file);
+  const uploaded = upload.mock.calls.map(([input]) => input.idempotencyKey);
+  expect(uploaded).toEqual(['1', '1']);
+  service.removeImage();
+  await service.upload(file);
+  expect(upload.mock.lastCall![0].idempotencyKey).toBe('2');
+  service.change(Key.AltText, 'Artwork');
+  save.mockResolvedValueOnce(rejectContent('Response lost'));
+  await service.save();
+  await service.save();
+  expect(save.mock.calls.map(([, intent]) => intent?.idempotencyKey)).toEqual([
+    '3',
+    '3',
+  ]);
+  service.open({ type: 'settings' });
+  await service.save();
+  expect(save.mock.lastCall![1]?.idempotencyKey).toBe('4');
+});
+
+it('reuses a receipt only for the same image bytes, type and attribution', async () => {
+  const { service, upload } = fixture(rich);
+  service.open({ type: 'settings' });
+  upload.mockResolvedValue(rejectContent('Connection lost'));
+  const select = (bytes: string, type = 'image/png', name = 'image.png') =>
+    service.upload(new File([bytes], name, { type, lastModified: 1 }));
+  await select('image');
+  await select('image', 'image/png', 'renamed.png');
+  await select('IMAGE');
+  await select('longer');
+  await select('longer', 'image/jpeg');
+  service.change(Key.Credit, 'Other photographer');
+  await select('longer', 'image/jpeg');
+  service.change(Key.SourceUrl, 'https://example.invalid/new');
+  await select('longer', 'image/jpeg');
+  expect(upload.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([
+    '1',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+  ]);
+});
+
+it('does not send a retry if the draft closes while hashing the selection', async () => {
+  const { service, upload } = fixture(rich);
+  service.open({ type: 'settings' });
+  upload.mockResolvedValue(rejectContent('Connection lost'));
+  await service.upload(file);
+  const pending = service.upload(
+    new File(['image'], 'copy.png', { type: 'image/png' }),
+  );
+  service.cancel();
+  service.open({ type: 'settings' });
+  await pending;
+  expect(upload).toHaveBeenCalledOnce();
+  expect(service.getSnapshot().uploading).toBe(false);
+});
+
+it('keeps the original description on failure and requires new alt text after replacement or removal', async () => {
+  const { service, save, upload } = fixture({
+    ...rich,
+    image: { asset: { ...asset, id: 'original' }, required: true },
+  });
+  service.open({ type: 'settings' });
+  service.change(Key.AltText, 'Original portrait');
+  service.change(Key.Caption, 'Photo by Jordan');
+  upload.mockResolvedValueOnce(rejectContent('Failed'));
+  const pending = service.upload(file);
+  service.change(Key.Caption, 'During replacement');
+  service.change(Key.Title, 'Keep this title');
+  await pending;
+  const read = (key: Key) => value(service.getSnapshot().draft!, key);
+  expect(read(Key.AltText)).toBe('Original portrait');
+  expect(read(Key.Caption)).toBe('Photo by Jordan');
+  await service.upload(file);
+  expect(read(Key.Title)).toBe('Keep this title');
+  expect(read(Key.AltText)).toBe('');
+  expect(read(Key.Caption)).toBe('');
+  await service.save();
+  expect(save).not.toHaveBeenCalled();
+  expect(service.getSnapshot().error?.fields[Key.AltText]).toBeDefined();
+  service.change(Key.AltText, 'Second portrait');
+  service.change(Key.Caption, 'Photo by Jesse');
+  service.removeImage();
+  await service.upload(file);
+  expect(read(Key.AltText)).toBe('');
+  expect(read(Key.Caption)).toBe('');
+});
+
+it('retains only the last validated receipt through invalid selections and a moved original', async () => {
+  const { service, upload, digest } = fixture(rich);
+  service.open({ type: 'settings' });
+  const original = new File(['image'], 'original.png', { type: 'image/png' });
+  upload.mockResolvedValueOnce(rejectContent('Lost reply'));
+  await service.upload(original);
+  vi.spyOn(original, 'text').mockRejectedValue(new Error('Gone'));
+  vi.spyOn(original, 'slice').mockImplementation(() => {
+    throw new Error('Gone');
+  });
+  const large = new File(['elevenbytes'], 'large.png', { type: 'image/png' });
+  await service.upload(large);
+  await service.upload(large);
+  expect(service.getSnapshot().error?.detail).toContain('10 bytes');
+  await service.upload(new File([], 'empty.png', { type: 'image/png' }));
+  await service.upload(new File(['x'], 'x.svg', { type: 'image/svg+xml' }));
+  expect(digest).toHaveBeenCalledOnce();
+  expect(upload).toHaveBeenCalledOnce();
+  await service.upload(file);
+  expect(digest).toHaveBeenCalledTimes(2);
+  expect(digest.mock.calls[1]![0]).toBe(file);
+  expect(upload.mock.calls.map(([input]) => input.idempotencyKey)).toEqual([
+    '1',
+    '1',
+  ]);
+  expect(service.getSnapshot().draft!.image!.asset).toBe(asset);
+});
+
+it('releases the editor when a media controller rejects unexpectedly', async () => {
+  const { service, media } = fixture(rich);
+  service.open({ type: 'settings' });
+  vi.spyOn(media, 'upload').mockRejectedValueOnce(new Error('Offline'));
+  await service.upload(file);
+  expect(service.getSnapshot().uploading).toBe(false);
+  expect(service.getSnapshot().error?.detail).toContain('Could not upload');
 });
