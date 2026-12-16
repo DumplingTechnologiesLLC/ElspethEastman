@@ -13,5 +13,5 @@ export interface EditableOrderActions {
   readonly id: string;
   readonly up: (() => void) | null;
   readonly down: (() => void) | null;
-  readonly before: (sourceId: string) => void;
+  readonly drop: (sourceId: string, side: 'before' | 'after') => void;
 }
