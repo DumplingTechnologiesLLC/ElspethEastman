@@ -87,7 +87,8 @@ export class PageService
   implements PageController
 {
   private content: PageContent | null = null;
-  private pending: Promise<ContentResult<PageContent>> | undefined;
+  private pending:
+    { editor: boolean; reply: Promise<ContentResult<PageContent>> } | undefined;
   private version = 0;
   private refreshRequired = false;
   private editors = 0;
@@ -188,14 +189,19 @@ export class PageService
       return;
     }
     this.patch({ content: null, status: 'loading', error: null });
-    this.pending ??= this.readPage();
-    const result = await this.pending;
-    this.pending = undefined;
+    // Strict remounts can share a read. A public read started before editing
+    // cannot establish the baseline for a new draft.
+    const editor = this.editors > 0;
+    if (!this.pending || (editor && !this.pending.editor))
+      this.pending = { editor, reply: this.readPage() };
+    const pending = this.pending;
+    const result = await pending.reply;
+    if (this.pending === pending) this.pending = undefined;
+    if (version !== this.version) return;
     if (result.ok) {
       this.content = result.value;
       this.refreshRequired = false;
     }
-    if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
       this.alerts.show({
