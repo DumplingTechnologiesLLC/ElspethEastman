@@ -144,7 +144,11 @@ export function CoverageCard({
 }) {
   const [active, setActive] = useState(false);
   return (
-    <Editable label={entry.title} actions={entry.actions}>
+    <Editable
+      inCollection={!featured}
+      label={entry.title}
+      actions={entry.actions}
+    >
       <article
         {...stylex.props(css.card)}
         onMouseEnter={() => setActive(true)}
