@@ -7,6 +7,7 @@ export interface PracticeFactDTO {
   value: string;
 }
 export interface MusicFeatureDTO extends PageScopeDTO {
+  revision: string;
   eyebrow: string;
   title: string;
   description: string;
@@ -15,6 +16,7 @@ export interface MusicFeatureDTO extends PageScopeDTO {
   action: LinkDTO;
 }
 export interface MusicFeatureInputDTO extends PageScopeDTO {
+  revision: string;
   eyebrow: string;
   title: string;
   description: string;

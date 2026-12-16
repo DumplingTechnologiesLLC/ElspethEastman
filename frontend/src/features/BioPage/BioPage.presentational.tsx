@@ -219,11 +219,7 @@ export function BioPage({
         <div {...stylex.props(css.stack)}>
           <section aria-label="Short biography" {...stylex.props(css.feature)}>
             {portrait !== null && (
-              <Editable
-                actions={portrait.actions}
-                label="portrait"
-                placement="inside"
-              >
+              <Editable actions={portrait.actions} label="portrait">
                 <figure {...stylex.props(css.figure)}>
                   <div {...stylex.props(css.portraitFrame)}>
                     <img
@@ -301,12 +297,7 @@ export function BioPage({
             <CopyBlocks blocks={currentHeading} sectionHeading />
             <div {...stylex.props(css.current)}>
               {current.map((row) => (
-                <Editable
-                  key={row.id}
-                  label={row.title}
-                  actions={row.actions}
-                  placement="inside"
-                >
+                <Editable key={row.id} label={row.title} actions={row.actions}>
                   <article {...stylex.props(css.currentCard)}>
                     <p {...stylex.props(css.label)}>{row.eyebrow}</p>
                     <h3 {...stylex.props(css.currentTitle)}>{row.title}</h3>

@@ -43,3 +43,17 @@ it('supports a static linked card and an imageless card without inventing an act
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
 });
+
+it('uses smaller artwork when available and keeps an original-only fallback', () => {
+  const view = render(<WorkCard entry={tristanaView} onOpen={() => {}} />);
+  const image = screen.getByRole('img', { name: tristanaView.image!.altText });
+  expect(image).not.toHaveAttribute('srcset');
+  expect(image).toHaveAttribute('src', tristanaView.image!.url);
+  const responsive = {
+    ...tristanaView,
+    image: { ...tristanaView.image!, srcSet: '/small.webp 480w' },
+  };
+  view.rerender(<WorkCard entry={responsive} onOpen={() => {}} />);
+  expect(image).toHaveAttribute('srcset', '/small.webp 480w');
+  expect(image).toHaveAttribute('sizes', '(max-width: 760px) 100vw, 30vw');
+});

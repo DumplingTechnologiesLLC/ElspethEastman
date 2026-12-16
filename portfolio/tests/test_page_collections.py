@@ -106,8 +106,8 @@ class PageCollectionTests(TestCase):
                 page = self.pages[kind]
                 first = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
                 second = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
-                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "ordered_ids": [second["id"], first["id"]]}
-                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), order)
+                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
+                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), {key: value for key, value in order.items() if key != "expected_ids"})
                 self.assertEqual([str(value) for value in model.filter(page=page).values_list("public_id", flat=True)], [second["id"], first["id"]])
                 self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**order, "page_id": str(self.pages[PageKind.HOME].public_id), "ordered_ids": []}).status_code, 400)
 
@@ -147,7 +147,7 @@ class PageCollectionTests(TestCase):
         entry = ContentEntry.objects.create(page=page, title="Recent stream", eyebrow="Game", description="Recent")
         clip = ContentEntry.objects.create(page=page, collection="stream_clips", title="Clip", eyebrow="Game")
         future = ContentEntry.objects.create(page=page, collection="future-highlights", title="Future", eyebrow="Game")
-        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None}
+        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None, "expected_ids": [str(clip.public_id)]}
         for ids in ([str(entry.public_id)], [str(clip.public_id), str(future.public_id)]):
             self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": ids}).status_code, 400)
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": [str(clip.public_id)]}).status_code, 200)
