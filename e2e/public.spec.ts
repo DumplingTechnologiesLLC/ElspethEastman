@@ -25,22 +25,78 @@ it.each([
     ).toHaveCount(0);
   }),
 );
-it('opens the first Home identity without publishing a neighboring move', async ({
+it.each([
+  ['home', '/cms', 'Voice actor'],
+  ['voiceover', '/cms/voiceover', 'Character'],
+] as const)(([kind, path, label]) =>
+  it(
+    'opens the first ' +
+      kind +
+      ' identity without publishing a neighboring move',
+    async ({ page, hasTouch }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await login(page, false, path);
+      const before = (await aggregate(page, kind)).eyebrows;
+      const edit = page.getByRole('button', {
+        name: 'Edit identity label 1 “' + label + '”',
+        exact: true,
+      });
+      if (hasTouch) await edit.tap();
+      else await edit.click();
+      await expect(page.getByRole('dialog').getByLabel(/^Label/)).toHaveValue(
+        label,
+      );
+      expect((await aggregate(page, kind)).eyebrows).toEqual(before);
+    },
+  ),
+);
+
+it('wraps public identity labels and facts inside their own columns', async ({
   page,
-  hasTouch,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await login(page);
-  const before = (await aggregate(page, 'home')).eyebrows;
-  const edit = page
-    .getByRole('button', { name: 'Edit identity label' })
-    .first();
-  if (hasTouch) await edit.tap();
-  else await edit.click();
-  await expect(page.getByRole('dialog').getByLabel(/^Label/)).toHaveValue(
-    'Voice actor',
+  const content = await aggregate(page, 'voiceover');
+  const label = 'VoiceActorsAndStreamersForCharity2026';
+  const fact = content.trivia[0]!;
+  await page.route('**/api/v2/pages/' + content.page.id + '/', (route) =>
+    route.fulfill({
+      json: {
+        ...content,
+        eyebrows: [{ ...content.eyebrows[0]!, label }],
+        trivia: [
+          fact,
+          {
+            ...fact,
+            id: crypto.randomUUID(),
+            sort_order: 1,
+            label: 'Bookings',
+            value: 'bookings@example.com',
+          },
+          {
+            ...fact,
+            id: crypto.randomUUID(),
+            sort_order: 2,
+            label: 'Based in',
+            value: 'Indianapolis',
+          },
+        ],
+      },
+    }),
   );
-  expect((await aggregate(page, 'home')).eyebrows).toEqual(before);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/voiceover');
+  await stablePage(page);
+  const intro = page.getByRole('complementary', { name: 'Page introduction' });
+  const fits = () =>
+    intro.evaluate((el) =>
+      [el, ...el.querySelectorAll('dd, dt, span')].every(
+        (item) => item.scrollWidth <= item.clientWidth + 1,
+      ),
+    );
+  await expect(intro.getByText(label)).toBeVisible();
+  await expect(intro.getByText('bookings@example.com')).toBeVisible();
+  expect(await fits()).toBe(true);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  expect(await fits()).toBe(true);
 });
 
 it('fits Home labels above the intro and loads one responsive portrait', async ({

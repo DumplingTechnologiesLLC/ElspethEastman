@@ -996,7 +996,10 @@ it.each([
       await login(other, false, path);
       for (const tab of [page, other])
         await tab
-          .getByRole('button', { name: item.control, exact: true })
+          .getByRole('button', {
+            name: item.control,
+            exact: item.control === 'Page settings',
+          })
           .first()
           .click();
       const stale = page.getByRole('dialog');
@@ -1014,7 +1017,10 @@ it.each([
       );
       await other.reload();
       await other
-        .getByRole('button', { name: item.control, exact: true })
+        .getByRole('button', {
+          name: item.control,
+          exact: item.control === 'Page settings',
+        })
         .first()
         .click();
       await expect(

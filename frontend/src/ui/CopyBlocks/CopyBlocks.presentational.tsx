@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import type { CopyBlockView } from '../../application/viewModels/PageElements';
 import { CopyKind } from '../../domain/models/PageCopy';
+import { editorLabel } from '../Editable/editorLabel';
 import { Editable } from '../Editable/Editable.presentational';
 import { tokens } from '../tokens.stylex';
 const css = stylex.create({
@@ -73,22 +74,19 @@ export function CopyBlocks({
   blocks,
   sectionHeading = false,
   compact = false,
-  placement = 'above',
 }: {
   readonly blocks: readonly CopyBlockView[];
   readonly sectionHeading?: boolean;
   readonly compact?: boolean;
-  readonly placement?: 'above' | 'stacked';
 }) {
   return (
     <div {...stylex.props(css.group)}>
-      {blocks.map((block) => {
+      {blocks.map((block, index) => {
         const Element = elements[block.kind];
         return (
           <Editable
-            placement={placement}
             key={block.key}
-            label="text block"
+            label={editorLabel('text block', index, block.text)}
             actions={block.actions}
           >
             <Element

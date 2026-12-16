@@ -33,10 +33,7 @@ const css = stylex.create({
     justifyContent: 'flex-end',
     gap: 2,
     padding: 2,
-    position: 'absolute',
-    top: -26,
-    right: 0,
-    zIndex: 2,
+    flexWrap: 'wrap',
     animationName: appear,
     animationDuration: {
       default: '.16s',
@@ -53,10 +50,11 @@ const css = stylex.create({
   },
   inlineGrip: { position: 'static', gridRow: 1, gridColumn: 1 },
   inlineTools: { position: 'static', gridRow: 1, gridColumn: 3, gap: 4 },
-  stackedWrapper: { paddingTop: 48, paddingInline: 4, paddingBottom: 4 },
-  stackedGrip: { top: 4, bottom: 'auto', left: 4 },
+  // In normal flow the toolbar grows with its buttons. Leave room for the drag handle.
+  below: { marginTop: 6, padding: 4, paddingInlineStart: 44, gap: 4 },
+  belowGrip: { bottom: 4, left: 4 },
   touchButton: { width: 36, height: 36 },
-  inside: { top: 2, right: 2 },
+  inside: { position: 'absolute', top: 2, right: 2, zIndex: 2 },
   button: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -104,12 +102,12 @@ export function Editable({
   actions,
   label,
   children,
-  placement = 'above',
+  placement = 'below',
 }: {
   readonly actions: EditableActions | null;
   readonly label: string;
   readonly children: ReactNode;
-  readonly placement?: 'above' | 'inside' | 'inline' | 'stacked';
+  readonly placement?: 'below' | 'inside' | 'inline';
 }) {
   const [side, setSide] = useState<'before' | 'after' | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
@@ -134,14 +132,12 @@ export function Editable({
   if (actions === null) return children;
   const { order, disabled } = actions;
   const inline = placement === 'inline';
-  const stacked = placement === 'stacked';
-  const buttonSize = (inline || stacked) && css.touchButton;
+  const buttonSize = placement !== 'inside' && css.touchButton;
   return (
     <div
       {...stylex.props(
         css.wrapper,
         inline && css.inlineWrapper,
-        stacked && css.stackedWrapper,
         side === 'before' && css.before,
         side === 'after' && css.after,
       )}
@@ -179,7 +175,7 @@ export function Editable({
           {...stylex.props(
             css.grip,
             inline && css.inlineGrip,
-            stacked && css.stackedGrip,
+            placement === 'below' && css.belowGrip,
             buttonSize,
           )}
           title="Drag to reorder"
@@ -192,7 +188,8 @@ export function Editable({
         aria-label={`${label} editor controls`}
         {...stylex.props(
           css.tools,
-          (placement === 'inside' || stacked) && css.inside,
+          placement === 'inside' && css.inside,
+          placement === 'below' && css.below,
           inline && css.inlineTools,
         )}
       >
