@@ -9,13 +9,18 @@ import { Button } from '../../ui/Controls/Controls.presentational';
 import { tokens } from '../../ui/tokens.stylex';
 import type { useStreamingPageState } from './useStreamingPageState';
 const css = stylex.create({
-  stack: { display: 'flex', flexDirection: 'column', gap: 14 },
+  stack: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 14,
+    containerType: 'inline-size',
+  },
   section: { display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 },
   grid: {
     display: 'grid',
     gridTemplateColumns: {
       default: 'repeat(2,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
     gap: 12,
   },
@@ -54,7 +59,7 @@ export function StreamingPage({
         <div {...stylex.props(css.stack)}>
           {featured !== null && (
             <>
-              <h2 {...stylex.props(css.label)}>Latest stream</h2>
+              <h2 {...stylex.props(css.label)}>Featured stream</h2>
               <WorkCard entry={featured} banner />
             </>
           )}
