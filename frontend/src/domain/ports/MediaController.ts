@@ -7,5 +7,9 @@ import type {
 import type { Readable } from './Readable';
 
 export interface MediaController extends Readable<MediaState> {
-  upload: (input: MediaUploadInput) => Promise<ContentResult<MediaAsset>>;
+  // Called only for a validated file. Return null if the draft closed during hashing.
+  upload: (
+    input: MediaUploadInput,
+    keyForDigest?: (digest: string) => string | null,
+  ) => Promise<ContentResult<MediaAsset>>;
 }

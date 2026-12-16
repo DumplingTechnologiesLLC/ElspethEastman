@@ -107,6 +107,12 @@ export function validateDraft(draft: ContentDraft): ContentFailure | null {
   if (draft.image !== null) {
     if (draft.image.required && draft.image.asset === null)
       errors.set('image', ['Choose an image.']);
+    if (
+      draft.image.asset === null &&
+      !draft.image.required &&
+      (value(draft, Key.AltText) !== '' || value(draft, Key.Caption) !== '')
+    )
+      errors.set('image', ['Choose an image to save its description.']);
     if (draft.image.asset !== null && value(draft, Key.AltText).trim() === '')
       errors.set(Key.AltText, [
         'Describe this image for visitors who cannot see it.',

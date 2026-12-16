@@ -1,45 +1,18 @@
 import type { ContentEditorController } from '../../domain/ports/ContentEditorController';
 import type { ContentEditorState } from '../../domain/models/ContentEditor';
-import { EditorFieldKey as Key } from '../../domain/models/ContentEditor';
+import {
+  EditorFieldKey as Key,
+  isImageDescription,
+} from '../../domain/models/ContentEditor';
 import type { MediaController } from '../../domain/ports/MediaController';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
 import { rejectContent } from '../../domain/models/ContentResult';
 import type { ContentResult } from '../../domain/models/ContentResult';
-import type {
-  MediaAsset,
-  MediaUploadInput,
-} from '../../domain/models/MediaAsset';
+import type { MediaAsset } from '../../domain/models/MediaAsset';
 import type { IdentifierSource } from '../../domain/ports/IdentifierSource';
 import type { EditorPlan } from './editing/EditorPlan';
 import { validateDraft, value } from './editing/draft';
 import { Store } from './Store';
-
-// Match the upload receipt's identity. Browsers create new File objects on
-// reselection and the server ignores filenames. Compare only possible retries.
-async function sameUpload(previous: MediaUploadInput, next: MediaUploadInput) {
-  const left = previous.file;
-  const right = next.file;
-  if (
-    previous.credit !== next.credit ||
-    previous.sourceUrl !== next.sourceUrl ||
-    left.type !== right.type ||
-    left.size !== right.size
-  )
-    return false;
-  if (left === right) return true;
-  const chunk = 256 * 1024;
-  for (let i = 0; i < left.size; i += chunk) {
-    // oxlint-disable-next-line no-await-in-loop -- Read only one pair of chunks at a time to bound memory.
-    const [a, b] = await Promise.all([
-      left.slice(i, i + chunk).arrayBuffer(),
-      right.slice(i, i + chunk).arrayBuffer(),
-    ]);
-    const bytes = new Uint8Array(b);
-    if (new Uint8Array(a).some((byte, index) => byte !== bytes[index]))
-      return false;
-  }
-  return true;
-}
 
 const closed: ContentEditorState = {
   draft: null,
@@ -59,7 +32,7 @@ export class ContentEditorService
   // A lost response leaves the draft open. Retry the same operation until it
   // succeeds or the editor opens a new draft.
   private createKey: string | undefined;
-  private lastUpload: Required<MediaUploadInput> | undefined;
+  private lastUpload: { identity: string; idempotencyKey: string } | undefined;
   constructor(
     private planFor: (
       target: Parameters<ContentEditorController['open']>[0],
@@ -98,6 +71,7 @@ export class ContentEditorService
     if (draft === null || saving) return;
     const attribution = key === Key.Credit || key === Key.SourceUrl;
     if (attribution && (uploading || attributionLocked)) return;
+    if (uploading && draft.image?.asset && isImageDescription(key)) return;
     this.patch({
       draft: {
         ...draft,
@@ -172,7 +146,9 @@ export class ContentEditorService
       draft: {
         ...draft,
         fields: draft.fields.map((item) =>
-          item.key === Key.Credit || item.key === Key.SourceUrl
+          item.key === Key.Credit ||
+          item.key === Key.SourceUrl ||
+          isImageDescription(item.key)
             ? { ...item, value: '' }
             : item,
         ),
@@ -208,14 +184,23 @@ export class ContentEditorService
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
       };
-      const previous = this.lastUpload;
-      const retry = previous && (await sameUpload(previous, input));
-      if (version !== this.version) return;
-      const idempotencyKey = retry
-        ? previous.idempotencyKey
-        : this.identifiers.next();
-      this.lastUpload = { ...input, idempotencyKey };
-      result = await this.media.upload(this.lastUpload);
+      result = await this.media.upload(input, (digest) => {
+        if (version !== this.version) return null;
+        // Reselection creates a new File. Keep only the receipt identity, never
+        // a handle to a file that may have moved or disappeared on disk.
+        const identity = JSON.stringify([
+          digest,
+          file.type,
+          input.credit,
+          input.sourceUrl,
+        ]);
+        if (this.lastUpload?.identity !== identity)
+          this.lastUpload = {
+            identity,
+            idempotencyKey: this.identifiers.next(),
+          };
+        return this.lastUpload.idempotencyKey;
+      });
     } catch {
       result = rejectContent('Could not upload this image. Please try again.');
     }
@@ -230,6 +215,11 @@ export class ContentEditorService
             draft: {
               ...current,
               fields: current.fields.map((item) => {
+                if (
+                  current.image!.asset !== null &&
+                  isImageDescription(item.key)
+                )
+                  return { ...item, value: '' };
                 if (item.key === Key.Credit)
                   return { ...item, value: result.value.credit };
                 if (item.key === Key.SourceUrl)
