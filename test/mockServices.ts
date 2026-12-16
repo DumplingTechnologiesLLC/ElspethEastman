@@ -159,6 +159,7 @@ export function mockServices() {
     remove: vi.fn(),
   };
   const services: ServiceContainer = {
+    recovery: { ...observable<string | null>(null), discard: vi.fn() },
     session,
     notifications,
     contact,

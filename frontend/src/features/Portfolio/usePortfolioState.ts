@@ -16,6 +16,12 @@ export function usePortfolioState({ services }: PortfolioWiring) {
   const check = useSessionCheck(services);
   const site = useSiteService(services);
   const session = useSessionService(services);
+  const { recovery } = services;
+  const recovered = useSyncExternalStore(
+    recovery.subscribe,
+    recovery.getSnapshot,
+    recovery.getSnapshot,
+  );
   const state = useSyncExternalStore(
     site.subscribe,
     site.getSnapshot,
@@ -42,6 +48,8 @@ export function usePortfolioState({ services }: PortfolioWiring) {
     authenticated: state.authenticated,
     pageId: selected?.id ?? '',
     check,
+    recovered: editor && check.verification === 'verified' ? recovered : null,
+    discardRecovery: recovery.discard,
     pageKind: selected?.kind ?? null,
     title:
       selected === null

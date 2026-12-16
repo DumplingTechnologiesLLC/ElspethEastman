@@ -146,3 +146,32 @@ it('owns registry/session lifecycles and projects current routes and canonical n
   hook.unmount();
   expect(stopSession).toHaveBeenCalledOnce();
 });
+
+it('only exposes recovered text inside a verified editor session', () => {
+  const { services, site, session } = mockServices();
+  const props = {
+    ...services,
+    recovery: { ...services.recovery, getSnapshot: () => 'Private draft' },
+  };
+  const hook = renderHook(usePortfolioState, {
+    initialProps: { services: props },
+  });
+  act(() =>
+    site.publish({
+      ...site.getSnapshot(),
+      authenticated: true,
+      route: {
+        type: 'page',
+        page: voice,
+        editor: true,
+        selectedId: null,
+        anchor: '',
+      },
+    }),
+  );
+  expect(hook.result.current.recovered).toBeNull();
+  act(() =>
+    session.publish({ ...session.getSnapshot(), verification: 'verified' }),
+  );
+  expect(hook.result.current.recovered).toBe('Private draft');
+});

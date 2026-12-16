@@ -10,6 +10,7 @@ import { SiteService } from '../application/services/SiteService';
 import { HttpContentRepository } from '../platform/HttpContentRepository';
 import { PageService } from '../application/services/PageService';
 import { MediaService } from '../application/services/MediaService';
+import { DraftRecoveryService } from '../application/services/DraftRecoveryService';
 import { ContentEditorService } from '../application/services/ContentEditorService';
 import { planForPage } from '../application/services/editing/planForPage';
 import type { ContentEditorController } from '../domain/ports/ContentEditorController';
@@ -18,6 +19,7 @@ import type { PageController } from '../domain/ports/PageController';
 import type { ServiceContainer } from './ServiceContainer';
 import type { ServiceDependencies } from './ServiceDependencies';
 export function createServiceContainer({
+  draftStorage,
   digestFile,
   maxUploadBytes,
   http,
@@ -36,6 +38,15 @@ export function createServiceContainer({
     notifications,
     clock,
   );
+  const recovery = new DraftRecoveryService(draftStorage);
+  let owner = session.revision();
+  session.subscribe(() => {
+    const current = session.revision();
+    if (owner !== current) {
+      owner = current;
+      recovery.discard();
+    }
+  });
   const repository = new HttpContentRepository(http);
   const site = new SiteService(
     repository,
@@ -63,6 +74,7 @@ export function createServiceContainer({
   return {
     notifications,
     session,
+    recovery,
     site,
     media,
     page: pageFor,
@@ -75,7 +87,16 @@ export function createServiceContainer({
           notifications,
           identifiers,
         );
-        service.subscribe(() => navigation.setPendingEdit(service.pendingEdit));
+        service.subscribe(() => {
+          const pending = service.pendingEdit;
+          navigation.setPendingEdit(pending);
+          if (pending !== 'saving')
+            recovery.record(
+              pending && session.getSnapshot().authenticated
+                ? service.getSnapshot().draft
+                : null,
+            );
+        });
         editor = service;
         editors.set(pageId, editor);
       }

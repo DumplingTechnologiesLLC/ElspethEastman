@@ -23,6 +23,7 @@ export function browserServices(browser: Window) {
     )?.content,
   );
   return createServiceContainer({
+    draftStorage: browser.sessionStorage,
     digestFile: async (file) => {
       const digest = await browser.crypto.subtle.digest(
         'SHA-256',
