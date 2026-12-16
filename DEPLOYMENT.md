@@ -1,6 +1,6 @@
 # Development and deployment
 
-Develop on a feature branch and open its pull request against `development`. GitHub runs the frontend tests and production build, then checks Django against PostgreSQL, applies migrations twice, and runs backend regression tests. Playwright exercises the compiled application against a separate PostgreSQL test database, including browser workflows and committed visual/API baselines. `Frontend`, `Backend`, and `Playwright` must pass before integration. The checks use test-only credentials and no Heroku secrets.
+Develop on a feature branch and open its pull request against `development`. GitHub runs the frontend tests and production build, then checks Django against PostgreSQL, applies migrations twice, and runs backend regression tests. Playwright exercises the compiled application against a separate PostgreSQL test database, including browser workflows and committed visual/API baselines. `Frontend`, `Backend`, and `Playwright` must pass before integration. The checks use test-only credentials and no Heroku secrets. CI tests the merge result once per pull request update. A push to `development` also tests the exact commit used by staging.
 
 Heroku creates a disposable Review App for the pull request after CI succeeds. Its database is provisioned separately, the existing data migrations provide sample content, and email goes to the console backend. Review Apps expire after one day of inactivity. Treat the URL as temporary and use example data when testing.
 
