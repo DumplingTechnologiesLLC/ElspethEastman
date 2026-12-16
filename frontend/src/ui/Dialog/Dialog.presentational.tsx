@@ -1,5 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import closeIcon from '../../assets/design/close.svg';
 import { IconButton } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
@@ -53,6 +59,19 @@ const css = stylex.create({
     textTransform: 'uppercase',
   },
 });
+// The native backdrop, dialog border and scrollbar all target the dialog.
+function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < left ||
+    event.clientX >= right ||
+    event.clientY < top ||
+    event.clientY >= bottom
+  );
+}
+
 export interface DialogProps {
   readonly title: string;
   readonly context: string;
@@ -68,6 +87,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const startedOutside = useRef(false);
   const id = useId();
   useEffect(() => {
     const dialog = ref.current!;
@@ -91,30 +111,34 @@ export function Dialog({
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
           'button:enabled, a[href], input:enabled:not([type="hidden"]), select:enabled, textarea:enabled, [tabindex]:not([tabindex="-1"])',
         );
-        event.preventDefault();
-        if (nodes.length === 0) {
-          event.currentTarget.focus();
-          return;
-        }
         const controls = Array.from(nodes);
         const index = controls.findIndex(
           (node) => node === document.activeElement,
         );
-        const next =
-          index < 0
-            ? event.shiftKey
-              ? controls.length - 1
-              : 0
-            : (index + (event.shiftKey ? -1 : 1) + controls.length) %
-              controls.length;
-        controls[next]!.focus();
+        // Leave intermediate Tab stops (including native date/time segments)
+        // to the browser. Wrap at the boundary or recover a lost focus target.
+        const boundary = event.shiftKey ? 0 : controls.length - 1;
+        if (index >= 0 && index !== boundary) return;
+        event.preventDefault();
+        const next = event.shiftKey ? controls.at(-1) : controls[0];
+        (next ?? event.currentTarget).focus();
       }}
       onCancel={(event) => {
         event.preventDefault();
         if (dismissible) onClose();
       }}
+      onPointerDown={(event) => {
+        startedOutside.current =
+          dismissible && event.button === 0 && onBackdrop(event);
+      }}
+      onPointerCancel={() => {
+        startedOutside.current = false;
+      }}
       onClick={(event) => {
-        if (dismissible && event.target === event.currentTarget) onClose();
+        // A drag across the dialog boundary also generates a click on the dialog.
+        const dismiss = startedOutside.current && onBackdrop(event);
+        startedOutside.current = false;
+        if (dismissible && dismiss) onClose();
       }}
     >
       <div {...stylex.props(css.body)}>
