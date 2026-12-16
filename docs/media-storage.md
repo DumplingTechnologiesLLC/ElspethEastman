@@ -15,3 +15,7 @@ The bucket or CDN must permit public image reads under `portfolio/`. The applica
 Uploads are authenticated multipart requests. The server decodes and verifies JPEG, PNG, and WebP images, checks the declared MIME type, rejects unsafe dimensions or oversized files, and stores verified dimensions. An upload creates an unattached asset; saving its owning page/card attaches it separately. Canceling an editor does not replace the current image. Asset cleanup must account for reuse before deleting any file.
 
 Before rollout, verify upload, attachment, and public retrieval against the staging bucket, then replace/restart the staging app and confirm retrieval still succeeds. This PR only adds configuration and code; it provisions no infrastructure and changes no live environment settings.
+
+## CMS image previews
+
+Choosing a file creates a local browser preview. Canceling the draft before publication sends no file to storage. **Publish changes** validates the draft, uploads the file, then saves the reference with the page or card. The uploaded file can be read at its public URL even if the second request fails. Retrying the page save in the same draft reuses the successful upload. Unreferenced assets still need cleanup after a grace period.

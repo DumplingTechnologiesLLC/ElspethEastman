@@ -59,6 +59,7 @@ export function fixturePorts() {
     }),
   };
   const navigation: Navigation = {
+    setPendingEdit: vi.fn(),
     location: () => path,
     go: vi.fn((value) => {
       path = value;

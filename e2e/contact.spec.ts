@@ -144,31 +144,79 @@ it.each(['server', 'network'] as const)((failure) =>
     page,
   }) => {
     const dialog = await contact(page);
-    const fail = (route: Route) =>
-      failure === 'server'
-        ? route.fulfill({
-            status: 500,
-            contentType: 'application/json',
-            body: '{}',
-          })
-        : route.abort('failed');
-    await page.route('**/api/v2/contact/', fail);
+    await page.route(
+      '**/api/v2/contact/',
+      (route: Route) =>
+        failure === 'server'
+          ? route.fulfill({
+              status: 500,
+              contentType: 'application/json',
+              body: '{}',
+            })
+          : route.abort('failed'),
+      { times: 1 },
+    );
     await fillContact(dialog);
     await dialog.getByRole('button', { name: 'Send message' }).click();
-    await expect(
-      page.getByRole('alert').filter({
-        hasText:
-          failure === 'server' ? 'There was a server error.' : 'Network error',
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Delivery unconfirmed');
     await expect(dialog.locator('textarea')).toHaveValue(
       'An isolated integration test message.',
     );
     expect(database().contacts).toEqual([]);
-    await page.unroute('**/api/v2/contact/', fail);
     await actionResponse(page, 'POST', '/api/v2/contact/', () =>
       dialog.getByRole('button', { name: 'Send message' }).click(),
     );
     expect(database().contacts).toHaveLength(1);
   }),
 );
+
+it('checks a lost confirmation without delivering or charging twice', async ({
+  page,
+}) => {
+  const form = await contact(page);
+  await fillContact(form);
+  const send = form.getByRole('button', { name: 'Send message' });
+  const keys: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v2/contact/')
+      keys.push(request.headers()['idempotency-key']!);
+  });
+  await page.route(
+    '**/api/v2/contact/',
+    async (route) => {
+      const delivered = await route.fetch();
+      expect(delivered.status()).toBe(200);
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await send.click();
+  await expect(page.getByRole('alert')).toContainText('Delivery unconfirmed');
+  expect(database().contacts).toHaveLength(1);
+  await actionResponse(page, 'POST', '/api/v2/contact/', () => send.click());
+  await expect(form.locator('textarea')).toHaveValue('');
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+  expect(database().contacts).toHaveLength(1);
+});
+
+it('returns focus to the invalid field on a repeated server rejection', async ({
+  page,
+}) => {
+  const form = await contact(page);
+  await fillContact(form);
+  const email = form.locator('input[name="email"]');
+  await email.fill('invalid');
+  const reject = () =>
+    actionResponse(
+      page,
+      'POST',
+      '/api/v2/contact/',
+      () => form.getByRole('button', { name: 'Send message' }).click(),
+      400,
+    );
+  await reject();
+  await expect(email).toBeFocused();
+  await reject();
+  await expect(email).toBeFocused();
+});

@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useSessionCheck } from '../../hooks/useSessionCheck';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   EditorFieldKey,
   isImageDescription,
@@ -22,6 +23,7 @@ export interface ContentEditorWiring {
   readonly pageId: PageId;
 }
 export function useContentEditorState(props: ContentEditorWiring) {
+  const check = useSessionCheck(props.services);
   const controller = useContentEditorService(props);
   useEffect(() => () => controller.cancel('unmount'), [controller]);
   const state = useSyncExternalStore(
@@ -39,8 +41,16 @@ export function useContentEditorState(props: ContentEditorWiring) {
   } = state;
 
   const image = draft?.image;
-  const emptyOptionalImage = image?.asset === null && !image.required;
+  const emptyOptionalImage =
+    image?.asset === null && !image.pending && !image.required;
   const replacing = uploading && image?.asset != null;
+  const errors = useMemo(
+    () =>
+      error === null
+        ? []
+        : [...new Set([error.detail, ...Object.values(error.fields).flat()])],
+    [error],
+  );
 
   function errorFor(...paths: string[]) {
     if (error === null) return '';
@@ -67,12 +77,14 @@ export function useContentEditorState(props: ContentEditorWiring) {
   }
 
   return {
+    check,
     form:
       draft === null
         ? null
         : {
             title: draft.title,
             canDelete: draft.canDelete,
+            deleteLabel: draft.deleteLabel,
             fields: draft.fields
               .filter(
                 (item) => !emptyOptionalImage || !isImageDescription(item.key),
@@ -91,6 +103,7 @@ export function useContentEditorState(props: ContentEditorWiring) {
                 ? null
                 : {
                     url: draft.image.asset?.url ?? null,
+                    file: draft.image.pending?.file,
                     required: draft.image.required,
                     error: errorFor(
                       'file',
@@ -120,17 +133,14 @@ export function useContentEditorState(props: ContentEditorWiring) {
     uploading,
     attributionLocked,
     confirmingDelete,
-    errors:
-      error === null
-        ? []
-        : [...new Set([error.detail, ...Object.values(error.fields).flat()])],
+    errors,
     change: controller.change,
     cancel: () => controller.cancel('dismiss'),
     addRow: controller.addRow,
     changeRow: controller.changeRow,
     removeRow: controller.removeRow,
     moveRow: controller.moveRow,
-    upload: controller.upload,
+    selectImage: controller.selectImage,
     removeImage: controller.removeImage,
     save: controller.save,
     confirmDelete: controller.confirmDelete,

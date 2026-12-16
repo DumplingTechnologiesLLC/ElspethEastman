@@ -1,3 +1,4 @@
+import { publishingPaused } from '../../domain/models/SessionState';
 import type {
   ContentRepository,
   OwnedCollectionRepository,
@@ -87,7 +88,8 @@ export class PageService
   implements PageController
 {
   private content: PageContent | null = null;
-  private pending: Promise<ContentResult<PageContent>> | undefined;
+  private pending:
+    { editor: boolean; reply: Promise<ContentResult<PageContent>> } | undefined;
   private version = 0;
   private refreshRequired = false;
   private editors = 0;
@@ -188,14 +190,19 @@ export class PageService
       return;
     }
     this.patch({ content: null, status: 'loading', error: null });
-    this.pending ??= this.readPage();
-    const result = await this.pending;
-    this.pending = undefined;
+    // Strict remounts can share a read. A public read started before editing
+    // cannot establish the baseline for a new draft.
+    const editor = this.editors > 0;
+    if (!this.pending || (editor && !this.pending.editor))
+      this.pending = { editor, reply: this.readPage() };
+    const pending = this.pending;
+    const result = await pending.reply;
+    if (this.pending === pending) this.pending = undefined;
+    if (version !== this.version) return;
     if (result.ok) {
       this.content = result.value;
       this.refreshRequired = false;
     }
-    if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
       this.alerts.show({
@@ -244,6 +251,8 @@ export class PageService
     allow: (content: PageContent) => boolean = () => true,
     options: MutationOptions<T> = {},
   ): Promise<ContentResult<T>> {
+    if (publishingPaused(this.session.getSnapshot()))
+      return rejectContent('Verify your editor session before publishing.');
     const content = this.content;
     if (content === null)
       return rejectContent('Wait for the page to finish loading.');
@@ -456,6 +465,16 @@ export class PageService
       input.beforeId === null
         ? orderedIds.length
         : orderedIds.indexOf(input.beforeId);
+    if (ids[index] === input.itemId)
+      return Promise.resolve({
+        ok: true,
+        value: {
+          pageId: this.pageId,
+          collection: input.collection,
+          section: input.section,
+          orderedIds: ids,
+        },
+      });
     orderedIds.splice(index, 0, input.itemId);
     return this.reorder({
       collection: input.collection,
