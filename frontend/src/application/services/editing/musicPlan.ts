@@ -82,7 +82,7 @@ export function releasePlan(
             Key.ArtworkTitle,
             'Artwork title',
             row?.artworkTitle ?? '',
-            'text',
+            'textarea',
             false,
           ),
           ...imageFields(row?.artwork ?? null),

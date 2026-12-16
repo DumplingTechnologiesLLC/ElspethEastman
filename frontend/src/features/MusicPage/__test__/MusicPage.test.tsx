@@ -60,7 +60,7 @@ it('shows separate practice facts and release actions, with a stable release anc
   CMS.args!.controls!.addReleaseHeading();
 });
 
-it('shows each caption under its own image and omits empty captions', () => {
+it('keeps responsive images and their captions paired, with original URLs as fallbacks', () => {
   const view = render(<MusicPage {...musicPageView} />);
   expect(view.container.querySelectorAll('figcaption')).toHaveLength(0);
   const practice = musicPageView.practice;
@@ -70,20 +70,33 @@ it('shows each caption under its own image and omits empty captions', () => {
       {...musicPageView}
       practice={{
         ...practice,
-        image: { ...practice.image, caption: 'Practice photo' },
+        image: {
+          ...practice.image,
+          caption: 'Practice photo',
+          srcSet: '/practice.webp 800w',
+        },
       }}
       releases={[
-        { ...release, image: { ...release.image, caption: 'Cover credit' } },
+        {
+          ...release,
+          image: {
+            ...release.image,
+            caption: 'Cover credit',
+            srcSet: '/cover.webp 480w',
+          },
+        },
       ]}
     />,
   );
-  for (const [altText, caption] of [
-    [practice.image.altText, 'Practice photo'],
-    [release.image.altText, 'Cover credit'],
+  for (const [image, caption, candidates] of [
+    [practice.image, 'Practice photo', '/practice.webp 800w'],
+    [release.image, 'Cover credit', '/cover.webp 480w'],
   ] as const) {
-    const figure = screen
-      .getByRole('img', { name: altText })
-      .closest('figure')!;
+    const element = screen.getByRole('img', { name: image.altText });
+    expect(element).toHaveAttribute('src', image.url);
+    expect(element).toHaveAttribute('srcset', candidates);
+    expect(element).toHaveAttribute('sizes');
+    const figure = element.closest('figure')!;
     expect(
       within(figure).getByText(caption, { selector: 'figcaption' }),
     ).toBeVisible();
