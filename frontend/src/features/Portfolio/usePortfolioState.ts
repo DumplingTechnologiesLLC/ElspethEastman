@@ -1,3 +1,4 @@
+import { useSessionCheck } from '../../hooks/useSessionCheck';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { ServiceContainer } from '../../composition/ServiceContainer';
 import { NAVIGATION_KINDS, PageKind } from '../../domain/models/Page';
@@ -12,6 +13,7 @@ export interface PortfolioWiring {
   readonly services: ServiceContainer;
 }
 export function usePortfolioState({ services }: PortfolioWiring) {
+  const check = useSessionCheck(services);
   const site = useSiteService(services);
   const session = useSessionService(services);
   const state = useSyncExternalStore(
@@ -34,6 +36,7 @@ export function usePortfolioState({ services }: PortfolioWiring) {
           ? 'authenticating'
           : route.type;
   return {
+    check,
     path: state.path,
     screen,
     editor,

@@ -291,10 +291,10 @@ describe('sessions', () => {
     expect(ports.http.request).toHaveBeenCalledTimes(3);
     stop();
   });
-  it('expires browser credentials after failed validation without revoking the server token', async () => {
+  it('expires browser credentials after explicit rejection without revoking the server token', async () => {
     const ports = fixturePorts();
     ports.tokens.write('abc');
-    vi.mocked(ports.http.request).mockResolvedValue(reply(null, null));
+    vi.mocked(ports.http.request).mockResolvedValue(reply(null, 401));
     const notifications = fakeNotifications();
     const service = new SessionService(
       ports.http,

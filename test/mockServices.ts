@@ -89,6 +89,7 @@ export function mockServices() {
     logout: vi.fn().mockResolvedValue(undefined),
     navigate: vi.fn(),
     replace: vi.fn(),
+    retryValidation: vi.fn().mockResolvedValue(undefined),
     expire: vi.fn(),
     revision: vi.fn(() => 0),
   };

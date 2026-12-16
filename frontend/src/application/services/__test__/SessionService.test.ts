@@ -165,23 +165,6 @@ it('ignores stale validation responses after expiry and after unsubscribing', as
   expect(ports.tokens.read()).toBeNull();
 });
 
-it('treats a missing session body as unauthenticated', async () => {
-  const ports = fixturePorts();
-  ports.tokens.write('editor');
-  vi.mocked(ports.http.request).mockResolvedValue({ status: 200, data: null });
-  const session = new SessionService(
-    ports.http,
-    ports.tokens,
-    ports.navigation,
-    fakeNotifications(),
-    ports.clock,
-  );
-  const stop = session.start();
-  await tick();
-  expect(session.getSnapshot().authenticated).toBe(false);
-  stop();
-});
-
 it('ignores query-only changes during validation and prevents duplicate login requests', async () => {
   const ports = fixturePorts();
   ports.tokens.write('editor');
@@ -374,3 +357,35 @@ it('ignores a pending login after another credential takes over', async () => {
   expect(ports.navigation.go).not.toHaveBeenCalled();
   expect(session.getSnapshot().submitting).toBe(false);
 });
+
+it.each([null, 503, 403, 200])(
+  'keeps an inconclusive session check (%s) retryable without clearing the editor',
+  async (status) => {
+    const ports = fixturePorts();
+    ports.tokens.write('current');
+    ports.navigation.go('/cms/music');
+    vi.mocked(ports.http.request)
+      .mockResolvedValueOnce({ status, data: null })
+      .mockResolvedValueOnce({ status: 200, data: { isAuthenticated: true } });
+    const session = new SessionService(
+      ports.http,
+      ports.tokens,
+      ports.navigation,
+      fakeNotifications(),
+      ports.clock,
+    );
+    const stop = session.start();
+    expect(session.getSnapshot().verification).toBe('checking');
+    await tick();
+    expect(session.getSnapshot()).toMatchObject({
+      verification: 'unavailable',
+      authenticated: true,
+      path: '/cms/music',
+    });
+    expect(ports.tokens.read()).toBe('current');
+    await Promise.all([session.retryValidation(), session.retryValidation()]);
+    expect(ports.http.request).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot().verification).toBe('verified');
+    stop();
+  },
+);

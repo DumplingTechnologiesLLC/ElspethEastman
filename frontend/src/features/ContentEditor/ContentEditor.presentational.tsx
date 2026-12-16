@@ -1,3 +1,4 @@
+import { SessionCheck } from '../../ui/SessionCheck/SessionCheck.presentational';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useId, useRef } from 'react';
 import { Field } from '../../ui/Controls/Controls.presentational';
@@ -74,6 +75,7 @@ function LocalPreview({ file }: { file: File }) {
 }
 
 export function ContentEditor({
+  check,
   form,
   saving,
   uploading,
@@ -126,6 +128,7 @@ export function ContentEditor({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          if (check.paused) return;
           // Native date controls expose both a partial date and an intentional
           // clear as ''. Only the browser can still tell them apart here.
           for (const date of event.currentTarget.querySelectorAll<HTMLInputElement>(
@@ -139,6 +142,7 @@ export function ContentEditor({
           void save();
         }}
       >
+        <SessionCheck {...check} />
         {errors.length > 0 && (
           <div
             ref={summary}
@@ -167,7 +171,7 @@ export function ContentEditor({
               </DialogButton>
               <DialogButton
                 variant="danger"
-                disabled={saving || uploading}
+                disabled={saving || uploading || check.paused}
                 onClick={() => void remove()}
               >
                 {saving ? 'Deleting…' : 'Delete permanently'}
@@ -338,7 +342,10 @@ export function ContentEditor({
             >
               Cancel
             </DialogButton>
-            <DialogButton type="submit" disabled={saving || uploading}>
+            <DialogButton
+              type="submit"
+              disabled={saving || uploading || check.paused}
+            >
               {saving ? 'Publishing…' : 'Publish changes'}
             </DialogButton>
           </footer>

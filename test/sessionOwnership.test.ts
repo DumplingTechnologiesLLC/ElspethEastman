@@ -54,6 +54,11 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
     ports.http.request = http.request.bind(http);
     const services = ports.services();
     const stop = services.session.start();
+    const verified = () =>
+      vi.waitFor(() =>
+        expect(services.session.getSnapshot().verification).toBe('verified'),
+      );
+    await verified();
     const page = services.page(homeId);
     if (operation === 'save') await page.load();
     const upload = () =>
@@ -90,6 +95,7 @@ it.each(['save', 'page', 'site', 'upload'] as const)(
     services.session.change('username', 'Editor');
     services.session.change('password', 'Password');
     await services.session.login();
+    await verified();
     expect(services.session.getSnapshot().authenticated).toBe(true);
     expect(ports.tokens.read()).toBe('new-token');
     const shared =

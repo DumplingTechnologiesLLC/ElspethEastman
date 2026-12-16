@@ -1,3 +1,4 @@
+import { publishingPaused } from '../../domain/models/SessionState';
 import type {
   ContentRepository,
   OwnedCollectionRepository,
@@ -250,6 +251,8 @@ export class PageService
     allow: (content: PageContent) => boolean = () => true,
     options: MutationOptions<T> = {},
   ): Promise<ContentResult<T>> {
+    if (publishingPaused(this.session.getSnapshot()))
+      return rejectContent('Verify your editor session before publishing.');
     const content = this.content;
     if (content === null)
       return rejectContent('Wait for the page to finish loading.');

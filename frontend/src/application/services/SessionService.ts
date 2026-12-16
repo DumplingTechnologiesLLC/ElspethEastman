@@ -65,25 +65,45 @@ export class SessionService extends Store<SessionState> implements Session {
       stopStorage();
     };
   };
+  retryValidation = async () => {
+    if (this.getSnapshot().verification === 'unavailable')
+      await this.validate();
+  };
   private async validate() {
     const validation = ++this.validation;
     const revision = this.revision();
-    const reply = this.tokens.read()
-      ? await this.http.request<{ isAuthenticated: boolean }>(
-          '/api/v2/session/',
-          'POST',
-          undefined,
-          true,
-        )
-      : null;
-    if (validation !== this.validation || revision !== this.revision()) return;
-    const valid = reply?.status === 200 && reply.data?.isAuthenticated === true;
+    let valid = false;
+    if (this.tokens.read()) {
+      this.patch({ verification: 'checking' });
+      const reply = await this.http.request<{ isAuthenticated: boolean }>(
+        '/api/v2/session/',
+        'POST',
+        undefined,
+        true,
+      );
+      if (validation !== this.validation || revision !== this.revision())
+        return;
+      // A failed check says nothing about whether a token has expired.
+      // Session validation returns a boolean. CSRF failures can also be 403.
+      if (
+        reply.status !== 401 &&
+        (reply.status !== 200 ||
+          typeof reply.data?.isAuthenticated !== 'boolean')
+      ) {
+        this.patch({ verification: 'unavailable' });
+        return;
+      }
+      valid = reply.status === 200 && reply.data!.isAuthenticated;
+    }
     const wasAuthenticated = this.getSnapshot().authenticated;
     if (wasAuthenticated && !valid) {
       this.expire(this.getSnapshot().path);
       return;
     }
-    this.patch({ authenticated: valid });
+    this.patch({
+      authenticated: valid,
+      verification: valid ? 'verified' : undefined,
+    });
     if (!valid && this.getSnapshot().path.startsWith('/cms'))
       this.replace(
         `/login?returnTo=${encodeURIComponent(cmsReturnTo(this.getSnapshot().path))}`,
@@ -99,7 +119,11 @@ export class SessionService extends Store<SessionState> implements Session {
     if (!state.authenticated && state.path.startsWith('/login')) return;
     this.validation++;
     this.tokens.write(null);
-    this.patch({ ...emptyCredentials(), authenticated: false });
+    this.patch({
+      ...emptyCredentials(),
+      authenticated: false,
+      verification: undefined,
+    });
     this.notifications.show({
       title: 'Session has expired',
       content: 'Please re-log in.',
@@ -201,7 +225,11 @@ export class SessionService extends Store<SessionState> implements Session {
         flavor: 'success',
       });
       this.tokens.write(null);
-      this.patch({ ...emptyCredentials(), authenticated: false });
+      this.patch({
+        ...emptyCredentials(),
+        authenticated: false,
+        verification: undefined,
+      });
       this.navigate('/login');
     } else
       this.notifications.show({

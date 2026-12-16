@@ -251,3 +251,11 @@ it('keeps a late public response out of both the editor and the shared cache', a
   expect(repository.page).toHaveBeenCalledTimes(2);
   stop();
 });
+
+it('pauses CMS writes while validation is unavailable', async () => {
+  const { session, repository, service } = fixture();
+  await service.load();
+  session.publish({ ...session.getSnapshot(), verification: 'unavailable' });
+  expect((await service.metadata({})).ok).toBe(false);
+  expect(repository.metadata).not.toHaveBeenCalled();
+});

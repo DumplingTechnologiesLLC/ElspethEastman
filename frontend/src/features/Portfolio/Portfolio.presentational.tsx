@@ -1,3 +1,4 @@
+import { SessionCheck } from '../../ui/SessionCheck/SessionCheck.presentational';
 import * as stylex from '@stylexjs/stylex';
 import {
   useEffect,
@@ -176,6 +177,7 @@ function intercepted(event: MouseEvent<HTMLAnchorElement>): boolean {
   );
 }
 export function Portfolio({
+  check,
   path,
   screen,
   editor,
@@ -281,6 +283,7 @@ export function Portfolio({
       </header>
       {authenticated && (
         <div {...stylex.props(css.cms)}>
+          <SessionCheck {...check} />
           <span>{editor ? 'Content editor' : 'Editor signed in'}</span>
           <a
             href={toggleHref}

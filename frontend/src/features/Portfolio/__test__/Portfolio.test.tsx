@@ -110,6 +110,7 @@ it('runs story callbacks without application services', async () => {
   portfolioView.navigate();
   await portfolioView.retry();
   await portfolioView.logout();
+  await portfolioView.check.retry();
 });
 
 it('closes the mobile menu when focus passes the links or history changes', () => {
