@@ -3,11 +3,12 @@ import {
   useEffect,
   useId,
   useRef,
+  type ComponentProps,
   type MouseEvent,
   type ReactNode,
 } from 'react';
 import closeIcon from '../../assets/design/close.svg';
-import { IconButton } from '../Controls/Controls.presentational';
+import { Button, IconButton } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
 
 const css = stylex.create({
@@ -72,6 +73,12 @@ function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
   );
 }
 
+// WebKit can skip buttons in the native Tab order unless explicitly included.
+// Keep the actions reachable so Tab reaches the dialog boundary in both directions.
+export function DialogButton(props: ComponentProps<typeof Button>) {
+  return <Button tabIndex={0} {...props} />;
+}
+
 export interface DialogProps {
   readonly title: string;
   readonly context: string;
@@ -109,7 +116,7 @@ export function Dialog({
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:enabled, a[href], input:enabled:not([type="hidden"]), select:enabled, textarea:enabled, [tabindex]:not([tabindex="-1"])',
+          ':is(button, a[href], input:not([type="hidden"]), select, textarea, [tabindex]):not(:disabled, [tabindex="-1"])',
         );
         const controls = Array.from(nodes);
         const index = controls.findIndex(
@@ -151,6 +158,7 @@ export function Dialog({
           </div>
           <IconButton
             aria-label="Close editor"
+            tabIndex={0}
             disabled={!dismissible}
             onClick={onClose}
           >

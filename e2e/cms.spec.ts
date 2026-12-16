@@ -524,8 +524,18 @@ it('retains failed drafts and canonical data, disables duplicate writes, and tra
     dialog.getByText('Server title error', { exact: true }).first(),
   ).toBeVisible();
   await expect(dialog.getByLabel(/^Character/)).toHaveValue('Retained draft');
-  await expect(dialog.getByLabel(/^Character/)).toBeFocused();
+  const invalid = dialog.getByLabel(/^Character/);
+  await expect(invalid).toBeFocused();
+  await expect(invalid).toHaveCSS('outline-style', 'solid');
+  await expect(invalid).toHaveCSS('outline-width', '2px');
   await page.unroute('**/api/v2/content/entries/*/');
+  const close = dialog.getByRole('button', { name: 'Close editor' });
+  const submit = dialog.getByRole('button', { name: 'Publish changes' });
+  await close.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(submit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
   for (let index = 0; index < 24; index++) {
     await page.keyboard.press('Tab');
     expect(
@@ -563,6 +573,26 @@ it('retains failed drafts and canonical data, disables duplicate writes, and tra
     page.getByRole('button', { name: 'Edit Retained draft', exact: true }),
   ).toBeVisible();
 });
+
+it('keeps the draft when a text selection ends on the backdrop', async ({
+  page,
+}) => {
+  const dialog = await editTristana(page);
+  const summary = dialog.getByLabel(/^Summary/);
+  const draft = 'Unsaved changes to the character description.';
+  await summary.fill(draft);
+  await summary.evaluate((field) => field.scrollIntoView({ block: 'center' }));
+  const box = (await summary.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 55, box.y + 14, { steps: 15 });
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await expect(summary).toHaveValue(draft);
+  await page.mouse.click(10, 10);
+  await expect(dialog).toHaveCount(0);
+});
+
 it('Escape cancels a draft and restores its opener without saving', async ({
   page,
 }) => {
@@ -730,6 +760,60 @@ it('rejects corrupt media without replacing the current image, then associates a
   expect('roles' in after ? after.roles[0]!.image!.asset.id : 0).not.toBe(
     entry!.image!.asset.id,
   );
+});
+
+it('allows native date navigation and distinguishes a partial publication date from a deliberate clear', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/press');
+  const before = await aggregate(page, 'press');
+  const entry =
+    'entries' in before
+      ? before.entries.find((row) => row.title === 'Finding her voice again')
+      : null;
+  if (!entry) throw new Error('Missing Press coverage fixture');
+  expect(entry.published_at).not.toBeNull();
+  const path = '/api/v2/content/entries/' + entry.id + '/';
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith(path)) writes++;
+  });
+  await page
+    .getByRole('button', { name: 'Edit ' + entry.title, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const date = dialog.getByLabel(/^Published at/);
+  await date.focus();
+  await page.keyboard.press('Tab');
+  await expect(date).toBeFocused();
+  await page.keyboard.press('Backspace');
+  const incomplete = () =>
+    date.evaluate((input: HTMLInputElement) => input.validity.badInput);
+  expect(await incomplete()).toBe(true);
+  await dialog.getByLabel(/^Title/).fill('Edited coverage');
+  const submit = dialog.getByRole('button', { name: 'Publish changes' });
+  await submit.click();
+  await expect(date).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete item' }).click();
+  await dialog.getByRole('button', { name: 'Keep item' }).click();
+  expect(await incomplete()).toBe(true);
+  await submit.click();
+  await expect(date).toBeFocused();
+  expect(writes).toBe(0);
+  await date.fill('2026-07-01T15:30');
+  await publish(page, dialog, 'PATCH', path);
+  await page
+    .getByRole('button', { name: 'Edit Edited coverage', exact: true })
+    .click();
+  await expect(date).toHaveValue('2026-07-01T15:30');
+  await date.fill('');
+  await publish(page, dialog, 'PATCH', path);
+  const after = await aggregate(page, 'press');
+  expect(
+    'entries' in after &&
+      after.entries.find((row) => row.id === entry.id)?.published_at,
+  ).toBeNull();
+  expect(writes).toBe(2);
 });
 
 it.each(['123456', '123000'] as const)((fraction) =>
