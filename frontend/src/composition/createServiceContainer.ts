@@ -69,12 +69,14 @@ export function createServiceContainer({
     editor: (pageId) => {
       let editor = editors.get(pageId);
       if (editor === undefined) {
-        editor = new ContentEditorService(
+        const service = new ContentEditorService(
           (target) => planForPage(pageFor(pageId), target, identifiers),
           media,
           notifications,
           identifiers,
         );
+        service.subscribe(() => navigation.setPendingEdit(service.pendingEdit));
+        editor = service;
         editors.set(pageId, editor);
       }
       return editor;

@@ -13,6 +13,7 @@ const emptyCredentials = () => ({ username: '', password: '', errors: {} });
 
 export class SessionService extends Store<SessionState> implements Session {
   private validation = 0;
+  private loginAttempt = 0;
   constructor(
     private http: Http,
     private tokens: TokenStorage,
@@ -42,10 +43,15 @@ export class SessionService extends Store<SessionState> implements Session {
   start = () => {
     const stopNavigation = this.navigation.listen(() => {
       const path = this.navigation.location();
-      const changed =
-        path.split(/[?#]/)[0] !== this.getSnapshot().path.split(/[?#]/)[0];
-      this.patch({ path });
-      if (changed) void this.validate();
+      const previous = this.getSnapshot().path;
+      // A form belongs to one login destination. Going Back starts a new
+      // attempt even if the old HTTP response is still on its way.
+      if (path.split('#')[0] !== previous.split('#')[0]) {
+        this.loginAttempt++;
+        this.patch({ path, ...emptyCredentials(), submitting: false });
+      } else this.patch({ path });
+      if (path.split(/[?#]/)[0] !== previous.split(/[?#]/)[0])
+        void this.validate();
     });
     const stopStorage = this.tokens.listen(() => {
       void this.validate();
@@ -53,6 +59,8 @@ export class SessionService extends Store<SessionState> implements Session {
     void this.validate();
     return () => {
       this.validation++;
+      this.loginAttempt++;
+      this.patch({ ...emptyCredentials(), submitting: false });
       stopNavigation();
       stopStorage();
     };
@@ -126,12 +134,14 @@ export class SessionService extends Store<SessionState> implements Session {
       return;
     }
     const revision = this.revision();
+    const attempt = ++this.loginAttempt;
     this.patch({ submitting: true });
     const reply = await this.http.request<{ token?: string; detail?: string }>(
       '/api/v2/session/login/',
       'POST',
       { username, password },
     );
+    if (attempt !== this.loginAttempt) return;
     if (revision !== this.revision()) {
       this.patch({ submitting: false });
       return;

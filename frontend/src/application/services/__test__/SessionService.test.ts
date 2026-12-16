@@ -309,6 +309,49 @@ it('handles anonymous navigation locally and validates a successful login exactl
   stop();
 });
 
+it('clears abandoned credentials and keeps a late sign-in out of a fresh attempt', async () => {
+  const ports = fixturePorts();
+  ports.navigation.go('/login');
+  const alerts = fakeNotifications();
+  const session = new SessionService(
+    ports.http,
+    ports.tokens,
+    ports.navigation,
+    alerts,
+    ports.clock,
+  );
+  const stop = session.start();
+  session.change('username', 'Editor');
+  session.change('password', 'Password');
+  session.navigate('/login#content');
+  expect(session.getSnapshot().password).toBe('Password');
+  vi.mocked(ports.http.request).mockResolvedValueOnce({
+    status: 200,
+    data: { token: 'abandoned' },
+  });
+  const pending = session.login();
+  session.navigate('/music');
+  session.navigate('/login');
+  expect(session.getSnapshot()).toMatchObject({
+    username: '',
+    password: '',
+    errors: {},
+    submitting: false,
+  });
+  session.change('username', 'New editor');
+  session.change('password', 'New password');
+  await pending;
+  expect(ports.tokens.read()).toBeNull();
+  expect(alerts.show).not.toHaveBeenCalled();
+  expect(session.getSnapshot()).toMatchObject({
+    path: '/login',
+    password: 'New password',
+    authenticated: false,
+  });
+  stop();
+  expect(session.getSnapshot().password).toBe('');
+});
+
 it('ignores a pending login after another credential takes over', async () => {
   const ports = fixturePorts();
   const session = new SessionService(

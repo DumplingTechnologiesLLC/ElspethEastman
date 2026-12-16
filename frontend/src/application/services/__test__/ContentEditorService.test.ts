@@ -530,3 +530,37 @@ it('releases the editor when a media controller rejects unexpectedly', async () 
   expect(service.getSnapshot().uploading).toBe(false);
   expect(service.getSnapshot().error?.detail).toContain('Could not upload');
 });
+
+it('protects changed fields, rows, images and pending saves until discarded or published', async () => {
+  const { service } = fixture(rich);
+  expect(service.pendingEdit).toBeNull();
+  service.open({ type: 'settings' });
+  expect(service.pendingEdit).toBeNull();
+  service.change(Key.Title, 'Edited');
+  expect(service.pendingEdit).toBe('dirty');
+  service.change(Key.Title, 'Original');
+  expect(service.pendingEdit).toBeNull();
+  service.moveRow('outlet', 1);
+  expect(service.pendingEdit).toBe('dirty');
+  service.moveRow('outlet', -1);
+  expect(service.pendingEdit).toBeNull();
+  service.selectImage(file);
+  expect(service.pendingEdit).toBe('dirty');
+  service.cancel();
+  expect(service.pendingEdit).toBeNull();
+  const existing = fixture({
+    ...rich,
+    image: { asset, required: false },
+  }).service;
+  existing.open({ type: 'settings' });
+  existing.removeImage();
+  expect(existing.pendingEdit).toBe('dirty');
+  const simple = fixture().service;
+  simple.open({ type: 'settings' });
+  expect(simple.pendingEdit).toBeNull();
+  simple.change(Key.Title, 'Edited');
+  const saving = simple.save();
+  expect(simple.pendingEdit).toBe('saving');
+  await saving;
+  expect(simple.pendingEdit).toBeNull();
+});
