@@ -1,30 +1,45 @@
 import { useEffect, useRef } from 'react';
+
 /** Preserves keyboard focus across detail transitions and modal closure. */
 export function useEntryFocus(selectedId: string | null) {
   const list = useRef<HTMLDivElement>(null),
     detail = useRef<HTMLDivElement>(null),
-    opener = useRef<HTMLButtonElement | null>(null),
-    wasSelected = useRef(false);
+    pending = useRef<string | undefined>(undefined),
+    selection = useRef<{ opener?: string } | null>(null);
+
   useEffect(() => {
     if (selectedId !== null) {
-      wasSelected.current = true;
-      detail.current?.focus();
-    } else if (wasSelected.current) {
-      wasSelected.current = false;
-      const previous = opener.current;
-      const replacement =
-        previous === null
-          ? null
-          : Array.from(
-              list.current?.querySelectorAll<HTMLButtonElement>(
-                '[data-entry-focus]',
-              ) ?? [],
-            ).find(
-              (button) =>
-                button.dataset.entryFocus === previous.dataset.entryFocus,
-            );
-      const restoreFocus = () => (replacement ?? list.current)?.focus();
-      opener.current = null;
+      // Remember the exact hero or grid button on this detail's history entry.
+      // Leave the router's position intact, including on Back and Forward.
+      if (pending.current !== undefined) {
+        history.replaceState(
+          {
+            ...history.state,
+            entryFocus: { id: selectedId, opener: pending.current },
+          },
+          '',
+        );
+        pending.current = undefined;
+      }
+      const saved = history.state?.entryFocus;
+      selection.current = saved?.id === selectedId ? saved : {};
+      const region = detail.current;
+      if (region) {
+        region.focus({ preventScroll: true });
+        if (region.getBoundingClientRect().top < 0)
+          region.scrollIntoView({ block: 'start' });
+      }
+    } else if (selection.current !== null) {
+      const { opener } = selection.current;
+      selection.current = null;
+      const restoreFocus = () => {
+        const replacement = Array.from(
+          list.current?.querySelectorAll<HTMLButtonElement>(
+            '[data-entry-focus]',
+          ) ?? [],
+        ).find((button) => button.dataset.entryFocus === opener);
+        (replacement ?? list.current)?.focus();
+      };
       const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
       if (dialog !== null) {
         let active = true;
@@ -45,7 +60,7 @@ export function useEntryFocus(selectedId: string | null) {
     list,
     detail,
     remember: (button: HTMLButtonElement) => {
-      opener.current = button;
+      pending.current = button.dataset.entryFocus;
     },
   };
 }

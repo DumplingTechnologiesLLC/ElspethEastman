@@ -18,7 +18,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
     order: { ...editableView.order!, up, down, drop },
   };
   const view = render(
-    <Editable actions={actions} label="role">
+    <Editable inCollection actions={actions} label="role">
       Role content
     </Editable>,
   );
@@ -72,7 +72,11 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   data.delete('text/x-elspeth-id');
   fireEvent.drop(wrapper, { dataTransfer: transfer });
   view.rerender(
-    <Editable actions={{ ...actions, disabled: true }} label="role">
+    <Editable
+      inCollection
+      actions={{ ...actions, disabled: true }}
+      label="role"
+    >
       Role content
     </Editable>,
   );
@@ -85,6 +89,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   fireEvent.drop(wrapper, { dataTransfer: transfer });
   view.rerender(
     <Editable
+      inCollection
       actions={{ ...actions, order: null, remove: null, feature: null }}
       label="role"
     >
@@ -99,6 +104,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   ).not.toBeInTheDocument();
   view.rerender(
     <Editable
+      inCollection
       actions={{
         ...actions,
         order: { ...actions.order, up: null, down: null },
@@ -110,7 +116,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   );
   expect(screen.getByRole('button', { name: 'Move role up' })).toBeDisabled();
   view.rerender(
-    <Editable actions={null} label="role">
+    <Editable inCollection actions={null} label="role">
       Public role
     </Editable>,
   );
@@ -126,6 +132,7 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
 
 const row = (disabled: boolean, end = false) => (
   <Editable
+    inCollection
     actions={{
       ...editableView,
       disabled,
@@ -160,4 +167,28 @@ it('restores the move button after saving without taking focus from another cont
   view.rerender(row(false));
   expect(other).toHaveFocus();
   other.remove();
+});
+
+it('ignores matching drops outside a collection even when the record can be reordered', () => {
+  const drop = vi.fn();
+  const order = { ...editableView.order!, drop };
+  const { container } = render(
+    <Editable label="role" actions={{ ...editableView, order }}>
+      Selected role
+    </Editable>,
+  );
+  expect(screen.queryByTitle('Drag to reorder')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /Move role/ }),
+  ).not.toBeInTheDocument();
+  const target = container.firstElementChild!;
+  expect(fireEvent.dragOver(target)).toBe(true);
+  fireEvent.drop(target, {
+    dataTransfer: {
+      getData: (key: string) =>
+        key.endsWith('scope') ? order.scope : 'another-role',
+    },
+  });
+  expect(drop).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Feature' })).toBeEnabled();
 });
