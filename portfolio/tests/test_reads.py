@@ -44,7 +44,8 @@ class ContentReadTests(TestCase):
         self.assertEqual(data["eyebrows"], [{"id": str(label.public_id), "page_id": str(self.home.public_id), "label": "Voice actor", "sort_order": 0}])
         self.assertEqual(data["trivia"], [{"id": str(fact.public_id), "page_id": str(self.home.public_id), "label": "Since", "value": "2012", "sort_order": 0}])
         image = data["images"][0]
-        self.assertEqual(set(image), {"page_id", "key", "image"})
+        self.assertEqual(set(image), {"page_id", "key", "image", "revision"})
+        self.assertRegex(image["revision"], r"^[0-9a-f]{64}$")
         self.assertEqual(image["image"]["alt_text"], "Elspeth smiling")
         self.assertEqual(image["image"]["asset"]["url"], "/static/portfolio/home.png")
         self.assertEqual(image["image"]["asset"]["credit"], "Photographer")

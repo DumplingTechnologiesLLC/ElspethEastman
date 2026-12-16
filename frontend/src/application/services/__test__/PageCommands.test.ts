@@ -16,6 +16,7 @@ import { PageService } from '../PageService';
 const voice = toPageContent(aVoiceoverDTO());
 const music = toPageContent(aMusicDTO());
 const practice = {
+  expectedRevision: 'original-practice-revision',
   eyebrow: 'Practice',
   title: 'Cello',
   description: 'Notes',
@@ -51,6 +52,12 @@ it('promotes an eligible existing entry and clears promotion without changing id
     (await service.feature('00000000-0000-4000-8000-000000000028')).ok,
   ).toBe(true);
   const promoted = service.getSnapshot().content;
+  expect(repository.feature).toHaveBeenCalledExactlyOnceWith({
+    pageId: voice.page.id,
+    itemId: '00000000-0000-4000-8000-000000000028',
+    targetRevision: 'original-entry-revision',
+    expectedItemId: null,
+  });
   expect(promoted).toMatchObject({
     feature: { itemId: '00000000-0000-4000-8000-000000000028' },
     roles: [
@@ -66,11 +73,57 @@ it('promotes an eligible existing entry and clears promotion without changing id
     value: { pageId: '00000000-0000-4000-8000-000000000002', itemId: null },
   });
   expect((await service.feature(null)).ok).toBe(true);
+  expect(repository.feature).toHaveBeenLastCalledWith({
+    pageId: voice.page.id,
+    itemId: null,
+    targetRevision: null,
+    expectedItemId: '00000000-0000-4000-8000-000000000028',
+  });
   expect(service.getSnapshot().content).toMatchObject({
     feature: { itemId: null },
     roles: [{ id: '00000000-0000-4000-8000-000000000028', isFeatured: false }],
   });
   expect(repository.page).toHaveBeenCalledOnce();
+});
+
+it('sends the displayed selection on demotion and leaves it intact on conflict', async () => {
+  const roleId = '00000000-0000-4000-8000-000000000028';
+  const dto = aVoiceoverDTO();
+  const content = toPageContent({
+    ...dto,
+    roles: dto.roles.map((role) => ({ ...role, is_featured: true })),
+    feature: { page_id: dto.page.id, item_id: roleId },
+  });
+  const { service, repository } = await fixture(content);
+  const conflict = {
+    ok: false,
+    error: { status: 409, detail: 'Refresh the page.', fields: {} },
+  } as const;
+  repository.feature.mockResolvedValueOnce(conflict);
+  expect(await service.feature(null)).toEqual(conflict);
+  expect(repository.feature).toHaveBeenCalledExactlyOnceWith({
+    pageId: dto.page.id,
+    itemId: null,
+    targetRevision: null,
+    expectedItemId: roleId,
+  });
+  expect(service.getSnapshot().content).toBe(content);
+});
+
+it('blocks promotion before the page and its revisions have loaded', async () => {
+  const repository = mockContentRepository();
+  const { notifications, site, session } = mockServices();
+  const service = new PageService(
+    voice.page.id,
+    repository,
+    notifications,
+    site,
+    session,
+  );
+  expect(
+    (await service.feature('00000000-0000-4000-8000-000000000028')).ok,
+  ).toBe(false);
+  expect(repository.feature).not.toHaveBeenCalled();
 });
 
 it('rejects unsupported promotion, unknown entries, and invalid canonical acknowledgements', async () => {
@@ -129,6 +182,7 @@ it('reorders only complete scoped membership, preserving all canonical records',
   expect((await service.reorder(input)).ok).toBe(true);
   expect(repository.reorder).toHaveBeenCalledExactlyOnceWith({
     ...input,
+    expectedIds: ['00000000-0000-4000-8000-000000000028'],
     pageId: '00000000-0000-4000-8000-000000000002',
   });
   expect(service.getSnapshot().content).toMatchObject({
