@@ -30,7 +30,12 @@ export function toPageCopy(dto: PageCopyDTO): PageCopy {
   };
 }
 export function toPageImage(dto: PageImageDTO): PageImage {
-  return { pageId: dto.page_id, key: dto.key, image: toImageUse(dto.image) };
+  return {
+    pageId: dto.page_id,
+    key: dto.key,
+    revision: dto.revision,
+    image: toImageUse(dto.image),
+  };
 }
 export function toEyebrow(dto: EyebrowDTO): Eyebrow {
   return { ...toOrderedPageRecord(dto), label: dto.label };

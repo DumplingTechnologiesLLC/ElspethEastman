@@ -13,6 +13,7 @@ export interface IdentityView {
 }
 export interface ImageView {
   readonly url: string;
+  readonly srcSet?: string | undefined;
   readonly altText: string;
   readonly caption: string;
   readonly actions: EditableActions | null;

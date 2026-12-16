@@ -4,7 +4,6 @@ import { mockServices } from '../../../../../test/mockServices';
 import {
   aHomeDTO,
   aVoiceoverDTO,
-  anImageUseDTO,
   aCopyDTO,
 } from '../../../../../test/contentFixtures';
 import { toPageContent } from '../../../application/mappers/contentAggregate';
@@ -50,13 +49,7 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
           section: 'other',
         }),
       ],
-      images: [
-        {
-          page_id: '00000000-0000-4000-8000-000000000001',
-          key: 'hero',
-          image: anImageUseDTO(),
-        },
-      ],
+      images: [{ ...aHomeDTO().images[0]!, key: 'hero' }],
     }),
   );
   act(() =>
@@ -104,4 +97,26 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
   expect(hook.result.current.controls!.disabled).toBe(true);
   act(() => page.publish({ ...page.getSnapshot(), content: null }));
   expect(hook.result.current.controls).toBeNull();
+});
+
+it('maps portrait sources into the Home image candidates', () => {
+  const { services, page } = mockServices();
+  const dto = aHomeDTO();
+  const hero = dto.images[0]!;
+  hero.key = 'hero';
+  hero.image.asset.sources = [
+    { width: 480, url: '/s.webp' },
+    { width: 800, url: '/m.webp' },
+  ];
+  const hook = renderHook(useHomePageState, {
+    initialProps: { services, pageId: dto.page.id, editor: false },
+  });
+  act(() =>
+    page.publish({
+      ...page.getSnapshot(),
+      content: toPageContent(dto),
+      status: 'ready',
+    }),
+  );
+  expect(hook.result.current.image?.srcSet).toBe('/s.webp 480w, /m.webp 800w');
 });

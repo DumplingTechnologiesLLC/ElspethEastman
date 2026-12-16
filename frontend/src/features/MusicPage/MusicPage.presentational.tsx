@@ -236,11 +236,7 @@ export function MusicPage({
         <div {...stylex.props(css.section)}>
           <h2 {...stylex.props(css.practiceLabel)}>Current practice</h2>
           {practice !== null && (
-            <Editable
-              label="current practice"
-              actions={practice.actions}
-              placement="inside"
-            >
+            <Editable label="current practice" actions={practice.actions}>
               <section
                 {...stylex.props(css.practice)}
                 aria-label="Current practice"
@@ -296,12 +292,7 @@ export function MusicPage({
           >
             <CopyBlocks blocks={releaseHeading} sectionHeading />
             {releases.map((row) => (
-              <Editable
-                key={row.id}
-                label={row.title}
-                actions={row.actions}
-                placement="inside"
-              >
+              <Editable key={row.id} label={row.title} actions={row.actions}>
                 <article {...stylex.props(css.release)}>
                   <figure {...stylex.props(css.figure)}>
                     <div {...stylex.props(css.artwork)}>

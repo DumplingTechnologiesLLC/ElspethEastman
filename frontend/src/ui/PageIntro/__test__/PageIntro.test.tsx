@@ -102,3 +102,23 @@ it('delegates all supported editorial intents and hides unavailable fact creatio
   CMS.args!.controls!.addIdentity();
   CMS.args!.controls!.addFact!();
 });
+
+it('names editing and ordering buttons by position and content, including duplicate labels', () => {
+  const identities = CMS.args!.identities!.map((item) => ({
+    ...item,
+    label: 'Games',
+  }));
+  render(
+    <PageIntro {...voiceIntroView} {...CMS.args} identities={identities} />,
+  );
+  for (const name of [
+    'Edit identity label 1 “Games”',
+    'Delete identity label 2 “Games”',
+    'Move identity label 3 “Games” up',
+    'Edit fact 2 “Active since”',
+    'Move fact 1 “Selected work” down',
+    'Edit intro text 1 “Voiceover”',
+    /^Delete intro text 2 “Character-forward.*…”$/,
+  ])
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+});

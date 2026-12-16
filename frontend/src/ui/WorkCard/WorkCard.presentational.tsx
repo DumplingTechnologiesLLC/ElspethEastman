@@ -8,7 +8,10 @@ const css = stylex.create({
   card: {
     boxSizing: 'border-box',
     position: 'relative',
-    height: 418.3,
+    minHeight: 418.3,
+    display: 'flex',
+    flexDirection: 'column',
+    overflowWrap: 'anywhere',
     minWidth: 0,
     overflow: 'hidden',
     backgroundColor: tokens.surface,
@@ -20,9 +23,9 @@ const css = stylex.create({
       ':hover': 'rgba(242,238,231,.32)',
     },
   },
-  hero: { height: { default: 470, '@media (max-width: 760px)': 418.3 } },
+  hero: { minHeight: { default: 470, '@media (max-width: 760px)': 418.3 } },
   image: {
-    minWidth: { default: 0, '@media (max-width: 760px)': 495.602 },
+    minWidth: 0,
     position: 'absolute',
     inset: 0,
     width: '100%',
@@ -45,10 +48,11 @@ const css = stylex.create({
       'linear-gradient(180deg,rgba(4,4,4,.1) 0%,rgba(5,5,5,.18) 32%,rgba(6,6,6,.92) 84%,rgba(6,6,6,.98) 100%),linear-gradient(90deg,rgba(4,4,4,.25),transparent 62%)',
   },
   text: {
-    position: 'absolute',
-    insetInline: 0,
-    bottom: 0,
-    padding: 28,
+    position: 'relative',
+    marginTop: 'auto',
+    padding: 'clamp(16px, 2.25vw, 28px)',
+    backgroundImage:
+      'linear-gradient(transparent,rgba(5,5,5,.58) 34px,rgba(5,5,5,.68))',
     textAlign: 'left',
     pointerEvents: 'none',
   },
@@ -80,9 +84,7 @@ const css = stylex.create({
     color: '#c1bbb3',
     marginTop: 10,
     marginBottom: 0,
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'clip',
+    whiteSpace: 'pre-line',
   },
   open: {
     position: 'absolute',
@@ -93,10 +95,15 @@ const css = stylex.create({
     cursor: 'pointer',
     outlineOffset: -4,
   },
+  top: {
+    position: 'relative',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 14,
+  },
   badge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
     color: tokens.accent,
     backgroundColor: tokens.canvas,
     padding: 6,
@@ -105,7 +112,11 @@ const css = stylex.create({
     textTransform: 'uppercase',
     letterSpacing: '1px',
   },
-  action: { position: 'absolute', top: 16, right: 16 },
+  action: {
+    marginInlineStart: 'auto',
+    minWidth: 0,
+    backgroundColor: 'rgba(9,9,9,.65)',
+  },
 });
 export function WorkCard({
   entry,
@@ -120,7 +131,7 @@ export function WorkCard({
     [focused, setFocused] = useState(false);
   const active = hovered || focused;
   return (
-    <Editable actions={entry.actions} label={entry.title} placement="inside">
+    <Editable actions={entry.actions} label={entry.title}>
       <article
         {...stylex.props(css.card, hero && css.hero)}
         onMouseEnter={() => setHovered(true)}
@@ -135,48 +146,46 @@ export function WorkCard({
           <img
             {...stylex.props(css.image, active && css.active)}
             src={entry.image.url}
+            srcSet={entry.image.srcSet}
+            sizes={
+              hero
+                ? '(max-width: 760px) 100vw, 59vw'
+                : '(max-width: 760px) 100vw, 30vw'
+            }
             alt={entry.image.altText}
             loading={hero ? 'eager' : 'lazy'}
           />
         )}
         <div {...stylex.props(css.overlay)} />
-        {onOpen === undefined ? (
-          <>
-            <div {...stylex.props(css.text)}>
-              <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>
-              <h2 {...stylex.props(css.title)}>{entry.title}</h2>
-              <p {...stylex.props(css.description)}>{entry.description}</p>
+
+        <div {...stylex.props(css.top)}>
+          {entry.badge !== null && (
+            <span {...stylex.props(css.badge)}>{entry.badge}</span>
+          )}
+          {onOpen === undefined && entry.action !== null && (
+            <div {...stylex.props(css.action)}>
+              <ActionLink
+                href={entry.action.href}
+                external={entry.action.isExternal}
+              >
+                {entry.action.label}
+              </ActionLink>
             </div>
-            {entry.action !== null && (
-              <div {...stylex.props(css.action)}>
-                <ActionLink
-                  href={entry.action.href}
-                  external={entry.action.isExternal}
-                >
-                  {entry.action.label}
-                </ActionLink>
-              </div>
-            )}
-          </>
-        ) : (
+          )}
+        </div>
+        <div {...stylex.props(css.text)}>
+          <p {...stylex.props(css.eyebrow)}>{entry.eyebrow}</p>
+          <h2 {...stylex.props(css.title)}>{entry.title}</h2>
+          <p {...stylex.props(css.description)}>{entry.description}</p>
+        </div>
+        {onOpen !== undefined && (
           <button
             type="button"
             {...stylex.props(css.open)}
             aria-label={`Open ${entry.title}`}
             data-entry-focus={entry.id + (hero ? '-hero' : '-card')}
             onClick={(event) => onOpen(event.currentTarget)}
-          >
-            <span {...stylex.props(css.text)}>
-              <span {...stylex.props(css.eyebrow)}>{entry.eyebrow}</span>
-              <span {...stylex.props(css.title)}>{entry.title}</span>
-              <span {...stylex.props(css.description)}>
-                {entry.description}
-              </span>
-            </span>
-          </button>
-        )}
-        {entry.badge !== null && (
-          <span {...stylex.props(css.badge)}>{entry.badge}</span>
+          />
         )}
       </article>
     </Editable>
