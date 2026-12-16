@@ -514,6 +514,16 @@ it('hides stream captions and facts, preserving only the values that still belon
   );
 });
 
+it('requests responsive images for practice and both release editors', () => {
+  const { plan } = fixture(toPageContent(aMusicDTO()));
+  expect(plan({ type: 'practice' })?.responsiveImage).toBe(true);
+  for (const id of [null, aReleaseDTO().id]) {
+    expect(plan({ type: PageCollection.Releases, id })?.responsiveImage).toBe(
+      true,
+    );
+  }
+});
+
 it('requests responsive artwork when creating or editing a role, press item, or stream', () => {
   for (const dto of [aVoiceoverDTO(), aPressDTO(), aStreamingDTO()]) {
     const { plan } = fixture(toPageContent(dto));

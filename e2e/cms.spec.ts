@@ -1,7 +1,14 @@
 /* oxlint-disable no-await-in-loop -- These interactions share one browser and depend on its preceding state. */
 import { copyFile, unlink } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
-import { it, expect, login, aggregate, actionResponse } from './fixtures.ts';
+import {
+  it,
+  expect,
+  login,
+  aggregate,
+  actionResponse,
+  stablePage,
+} from './fixtures.ts';
 const cases = [
   {
     kind: 'voiceover',
@@ -369,6 +376,84 @@ it('reconciles promotion and complete ordering without refetching, then closes d
       : 0,
   ).toBeNull();
 });
+it('publishes responsive Music images and keeps long titles and credits readable', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/music');
+  const music = await aggregate(page, 'music');
+  if (!('releases' in music)) throw new Error('Expected music releases');
+  const release = music.releases[0]!;
+  const dialog = page.getByRole('dialog');
+  const replaceImage = async (alt: string) => {
+    await dialog
+      .getByLabel('Choose image')
+      .setInputFiles('portfolio/static/portfolio/v1/tristana.jpg');
+    await dialog.getByLabel('Image alt text').fill(alt);
+  };
+  await page
+    .getByRole('button', { name: 'Edit current practice', exact: true })
+    .click();
+  await fill(dialog, { Title: 'Composition', 'Row 1 value': 'Rachmaninoff' });
+  await replaceImage('Practice image');
+  await publish(page, dialog, 'PATCH', '/api/v2/music/features/');
+
+  const artwork =
+    'Crypt of the NecroDancer\nAmplified Original Soundtrack\n(Anniversary Edition)\nVolume I\nPiano\nStrings\nVocals\nBonus tracks\nLive';
+  const credits = 'Piano by Elspeth\nVocals by Elspeth';
+  await page
+    .getByRole('button', { name: 'Edit ' + release.title, exact: true })
+    .click();
+  await fill(dialog, { 'Artwork title': artwork, Description: credits });
+  await replaceImage('Album cover');
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/music/releases/' + release.id + '/',
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/music');
+  await stablePage(page);
+  for (const name of ['Practice image', 'Album cover']) {
+    const image = page.getByRole('img', { name, exact: true });
+    expect(
+      await image.evaluate((img: HTMLImageElement) => img.currentSrc),
+    ).toMatch(/\.webp$/);
+  }
+  const practice = page.getByRole('heading', {
+    name: 'Composition',
+    exact: true,
+  });
+  const cover = page.locator('#releases article figure p').first();
+  const description = page.locator('#releases article h3 + p').first();
+  expect(await cover.innerText()).toBe(artwork);
+  expect(await description.innerText()).toBe(credits);
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(practice).toBeVisible();
+    expect(
+      await practice.evaluate(
+        (title) => title.scrollWidth <= title.clientWidth + 1,
+      ),
+    ).toBe(true);
+    expect(
+      await cover.evaluate((title) => {
+        const bounds = title.getBoundingClientRect();
+        const image = title
+          .closest('figure')!
+          .querySelector('img')!
+          .getBoundingClientRect();
+        return (
+          title.scrollWidth <= title.clientWidth + 1 &&
+          bounds.top >= image.top &&
+          bounds.bottom <= image.bottom
+        );
+      }),
+    ).toBe(true);
+  }
+});
+
 it('edits the music singleton without changing release membership', async ({
   page,
 }) => {

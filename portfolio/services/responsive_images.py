@@ -1,4 +1,4 @@
-"""Precomputed sizes for the Home portrait and portfolio entries. Public reads never invoke an encoder."""
+"""Precomputed sizes for portfolio images. Public reads never invoke an encoder."""
 
 from contextlib import ExitStack
 from io import BytesIO
