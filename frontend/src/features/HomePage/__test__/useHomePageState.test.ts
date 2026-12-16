@@ -3,8 +3,6 @@ import { act, renderHook } from '@testing-library/react';
 import { mockServices } from '../../../../../test/mockServices';
 import {
   aHomeDTO,
-  aMediaAssetDTO,
-  anImageUseDTO,
   aVoiceoverDTO,
   aCopyDTO,
 } from '../../../../../test/contentFixtures';
@@ -51,20 +49,7 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
           section: 'other',
         }),
       ],
-      images: [
-        {
-          ...aHomeDTO().images[0]!,
-          key: 'hero',
-          image: anImageUseDTO({
-            asset: aMediaAssetDTO({
-              sources: [
-                { width: 480, url: '/s.webp' },
-                { width: 800, url: '/m.webp' },
-              ],
-            }),
-          }),
-        },
-      ],
+      images: [{ ...aHomeDTO().images[0]!, key: 'hero' }],
     }),
   );
   act(() =>
@@ -78,11 +63,7 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
   expect(hook.result.current).toMatchObject({
     ready: true,
     blocks: [{ key: 'intro-one', actions: null }],
-    image: {
-      url: '/media/uploads/portrait.png',
-      srcSet: '/s.webp 480w, /m.webp 800w',
-      actions: null,
-    },
+    image: { url: '/media/uploads/portrait.png', actions: null },
     identities: [{ label: 'Voice actor', actions: null }],
   });
   hook.rerender({
@@ -116,4 +97,26 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
   expect(hook.result.current.controls!.disabled).toBe(true);
   act(() => page.publish({ ...page.getSnapshot(), content: null }));
   expect(hook.result.current.controls).toBeNull();
+});
+
+it('maps portrait sources into the Home image candidates', () => {
+  const { services, page } = mockServices();
+  const dto = aHomeDTO();
+  const hero = dto.images[0]!;
+  hero.key = 'hero';
+  hero.image.asset.sources = [
+    { width: 480, url: '/s.webp' },
+    { width: 800, url: '/m.webp' },
+  ];
+  const hook = renderHook(useHomePageState, {
+    initialProps: { services, pageId: dto.page.id, editor: false },
+  });
+  act(() =>
+    page.publish({
+      ...page.getSnapshot(),
+      content: toPageContent(dto),
+      status: 'ready',
+    }),
+  );
+  expect(hook.result.current.image?.srcSet).toBe('/s.webp 480w, /m.webp 800w');
 });
