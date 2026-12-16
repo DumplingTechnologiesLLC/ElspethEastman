@@ -98,6 +98,7 @@ export function fixturePorts() {
     storageChanged: () => storageListener(),
     services: () =>
       createServiceContainer({
+        digestFile: (file) => file.text(),
         http,
         tokens,
         identifiers,

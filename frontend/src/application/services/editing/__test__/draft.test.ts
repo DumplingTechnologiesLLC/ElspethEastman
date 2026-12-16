@@ -115,3 +115,16 @@ it('requires contextual alt text for chosen images and complete metadata rows', 
     'metadata.1': expect.any(Array),
   });
 });
+
+it.each([Key.AltText, Key.Caption])(
+  'prevents an optional image from losing %s on save',
+  (key) => {
+    const draft = {
+      ...emptyDraft('Edit', [field(key, 'Description', 'Unsaved')]),
+      image: { asset: null, required: false },
+    };
+    expect(validateDraft(draft)?.fields.image).toEqual([
+      'Choose an image to save its description.',
+    ]);
+  },
+);

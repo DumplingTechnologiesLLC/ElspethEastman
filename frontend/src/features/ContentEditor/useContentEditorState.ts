@@ -1,5 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { EditorFieldKey } from '../../domain/models/ContentEditor';
+import {
+  EditorFieldKey,
+  isImageDescription,
+} from '../../domain/models/ContentEditor';
 import type { ServiceContainer } from '../../composition/ServiceContainer';
 import type { PageId } from '../../domain/models/Page';
 import { useContentEditorService } from '../../hooks/useContentEditorService';
@@ -35,6 +38,10 @@ export function useContentEditorState(props: ContentEditorWiring) {
     error,
   } = state;
 
+  const image = draft?.image;
+  const emptyOptionalImage = image?.asset === null && !image.required;
+  const replacing = uploading && image?.asset != null;
+
   function errorFor(...paths: string[]) {
     if (error === null) return '';
     const messages = paths.flatMap((path) => error.fields[path] ?? []);
@@ -66,14 +73,19 @@ export function useContentEditorState(props: ContentEditorWiring) {
         : {
             title: draft.title,
             canDelete: draft.canDelete,
-            fields: draft.fields.map((item) => ({
-              ...item,
-              disabled:
-                (item.key === EditorFieldKey.Credit ||
-                  item.key === EditorFieldKey.SourceUrl) &&
-                (uploading || attributionLocked),
-              error: fieldError(item.key, item.value),
-            })),
+            fields: draft.fields
+              .filter(
+                (item) => !emptyOptionalImage || !isImageDescription(item.key),
+              )
+              .map((item) => ({
+                ...item,
+                disabled: isImageDescription(item.key)
+                  ? replacing
+                  : (item.key === EditorFieldKey.Credit ||
+                      item.key === EditorFieldKey.SourceUrl) &&
+                    (uploading || attributionLocked),
+                error: fieldError(item.key, item.value),
+              })),
             image:
               draft.image === null
                 ? null

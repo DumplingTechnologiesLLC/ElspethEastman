@@ -18,6 +18,7 @@ import type { PageController } from '../domain/ports/PageController';
 import type { ServiceContainer } from './ServiceContainer';
 import type { ServiceDependencies } from './ServiceDependencies';
 export function createServiceContainer({
+  digestFile,
   maxUploadBytes,
   http,
   tokens,
@@ -48,6 +49,7 @@ export function createServiceContainer({
     repository,
     notifications,
     session,
+    digestFile,
     maxUploadBytes,
   );
   const pageFor = (pageId: PageId): PageController => {
