@@ -319,6 +319,61 @@ it('fits work summaries, full detail headings and long metadata in narrow column
   expect(await fits()).toBe(true);
 });
 
+it('keeps long stream and clip links inside their own cards', async ({
+  page,
+}) => {
+  const content = await aggregate(page, 'streaming');
+  if (!('clips' in content)) throw new Error('Expected streaming content');
+  for (const row of [
+    ...content.clips,
+    ...content.entries.filter((entry) => !entry.is_featured),
+  ]) {
+    row.eyebrow = '@TheLegendOfZeldaTearsOfTheKingdom';
+    row.category = 'SuperMarioWorldRandomizer'.repeat(3);
+    row.action!.label =
+      'twitch.tv/elspeth/clip/' + 'TheLegendOfZeldaTearsOfTheKingdom'.repeat(3);
+  }
+  await page.route('**/api/v2/pages/' + content.page.id + '/', (route) =>
+    route.fulfill({ json: content }),
+  );
+  await page.goto('/streaming');
+  await stablePage(page);
+  await expect(
+    page.getByRole('heading', { name: 'Featured stream', exact: true }),
+  ).toBeVisible();
+  const links = page.locator(
+    'section:is([aria-label="Recent streams"],[aria-label="Clips"]) article a',
+  );
+  await expect(links).toHaveCount(5);
+  /* oxlint-disable no-await-in-loop -- Each hit test needs its card in the current viewport. */
+  for (const width of [320, 768, 1240, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    expect(
+      await links.evaluateAll((items) =>
+        items.every((link) => {
+          link.scrollIntoView({ block: 'center' });
+          const card = link.closest('article')!;
+          const box = link.getBoundingClientRect();
+          return (
+            card.scrollWidth <= card.clientWidth + 1 &&
+            [0.1, 0.9].every(
+              (edge) =>
+                document
+                  .elementFromPoint(
+                    box.left + edge * box.width,
+                    box.top + box.height / 2,
+                  )
+                  ?.closest('a') === link,
+            )
+          );
+        }),
+      ),
+      'Link hit targets at ' + width,
+    ).toBe(true);
+  }
+  /* oxlint-enable no-await-in-loop */
+});
+
 it('shows the entire featured stream summary without a detail view', async ({
   page,
 }) => {

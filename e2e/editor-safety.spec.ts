@@ -156,6 +156,47 @@ it('retains keyboard focus on the moved role including at the end of the list', 
   ).toBeFocused();
 });
 
+it.each([
+  ['streaming', 'Collab with @TheNormiesTV'],
+  ['voiceover', 'Tristana'],
+  ['press', 'The Patrick Scott Patterson Project'],
+] as const)(([kind, title]) =>
+  it(`keeps keyboard focus on the correct ${kind} row when a feature changes`, async ({
+    page,
+  }) => {
+    await login(page, false, '/cms/' + kind);
+    const copies = page.getByRole('group', {
+      name: title + ' editor controls',
+      exact: true,
+    });
+    const promote = copies
+      .last()
+      .getByRole('button', { name: 'Feature', exact: true });
+    const demote = copies
+      .last()
+      .getByRole('button', { name: 'Remove feature', exact: true });
+    const toggle = (button: typeof promote) =>
+      actionResponse(page, 'PATCH', '/api/v2/content/features/', () =>
+        button.press('Enter'),
+      );
+    if (kind === 'voiceover') {
+      await toggle(promote);
+      await expect(demote).toBeFocused();
+    }
+    await expect(copies).toHaveCount(2);
+    await toggle(
+      copies
+        .first()
+        .getByRole('button', { name: 'Remove feature', exact: true }),
+    );
+    await expect(copies).toHaveCount(1);
+    await expect(promote).toBeFocused();
+    await toggle(promote);
+    await expect(copies).toHaveCount(2);
+    await expect(demote).toBeFocused();
+  }),
+);
+
 it('drops a role after the final card and before the first card', async ({
   page,
 }) => {
@@ -214,7 +255,7 @@ it('keeps each toolbar outside the content and prevents badge or label taps from
   for (const [kind, title, label] of [
     ['voiceover', 'Tristana', 'Featured'],
     ['press', 'The Patrick Scott Patterson Project', 'Featured'],
-    ['streaming', 'Collab with @TheNormiesTV', 'Latest stream · Collaboration'],
+    ['streaming', 'Collab with @TheNormiesTV', 'Creator collaboration'],
     ['bio', 'Games & animation', 'Voice acting'],
     ['music', 'current practice', null],
     ['home', null, null],
