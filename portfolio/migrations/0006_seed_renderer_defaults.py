@@ -72,6 +72,51 @@ RELEASES = (
 )
 
 
+# Exact original paragraphs from core.0003. Compare each field independently
+# so a change to one skill cannot republish stale defaults on another page.
+LEGACY_SKILLS = {
+    "voiceover": (
+        "voice_acting",
+        """I've been voice actor since 2012, starting with Cadence in Crypt of the NecroDancer. I was
+         among the first round of signed Creative Artists Agency content creators, and I've hosted the "Voice Acting
+         From Your Closet" panel at MAGFest 2016, as well as the TwitchCon 2016/2017 Voice Actors panel. I'm also the
+         creator and voice of Nickel the Pig on-stream.""",
+    ),
+    "music": (
+        "game_development",
+        """My first digital audio workstation was Cakewalk in 1997! I've also acted as a game composer
+         in Double Fine's 2019 Amnesia Fortnight, and as a featured composer/contributor in Aaron Mark's The Complete
+          Guide to Game Audio! I was a member of the Game Audio Network Guild from 2011 to 2015, and an alumni of the
+           Game Developers Conference in 2011, 2012, and 2016!""",
+    ),
+    "streaming": (
+        "streaming",
+        """I'm a partnered streamer for almost seven years on Twitch and a Twitch Ambassador since 2018! My
+         channel has over 34 million views, I've worked with brands like Logitech, Coca-Cola, Xfinity, Mountain Dew,
+          Intel, Spotify, and more, plus I've raised over $100,000 for charity!""",
+    ),
+}
+SHORT_BIO = (
+    ("headline", "Theater kid. Internet voice experiments. One very consequential League of Legends video.", 0),
+    ("body", "Elspeth grew up in rural northern Indiana, spent her school years around theater, and began experimenting with voice work while in college. What started as a side project on YouTube eventually became a professional career spanning voice acting, streaming, music, and live appearances.", 1),
+)
+
+
+def copy_sections():
+    """Yield complete default sections as (key, treatment, text, position) rows."""
+    for kind, values in INTRO.items():
+        yield kind, "intro", [
+            (f"intro-{treatment}", treatment, value, order)
+            for order, (treatment, value) in enumerate(zip(("headline", "subheadline", "body"), values))
+            if value
+        ]
+    for kind, section, text in SECTIONS:
+        yield kind, section, [(f"{section}-heading", "section_label", text, 0)]
+    yield "bio", "short_bio", [
+        (f"short-bio-{treatment}", treatment, value, order) for treatment, value, order in SHORT_BIO
+    ]
+
+
 def seed_defaults(apps, schema_editor):
     alias = schema_editor.connection.alias
     models = {name: apps.get_model("portfolio", name).objects.using(alias) for name in (
@@ -84,34 +129,28 @@ def seed_defaults(apps, schema_editor):
             file=f"seed/v1/{name}", defaults={"width": width, "height": height, "mime_type": mime}
         )
     legacy = apps.get_model("core", "Skills").objects.using(alias).order_by("pk").first()
-    legacy_fields = {"voiceover": "voice_acting", "music": "game_development", "streaming": "streaming"}
-    for kind, values in INTRO.items():
-        for order, (treatment, value) in enumerate(zip(("headline", "subheadline", "body"), values)):
-            if treatment == "body" and legacy is not None and kind in legacy_fields:
-                value = getattr(legacy, legacy_fields[kind]) or value
-            if value:
-                models["PageCopy"].get_or_create(page=pages[kind], key=f"intro-{treatment}", defaults={
-                    "section": "intro", "kind": treatment, "value": value, "sort_order": order,
-                })
+    for kind, section, rows in copy_sections():
+        page = pages[kind]
+        if models["PageCopy"].filter(page=page, section=section).exists():
+            continue
+        for key, treatment, value, order in rows:
+            if key == "intro-body" and legacy is not None and kind in LEGACY_SKILLS:
+                field, original = LEGACY_SKILLS[kind]
+                authored = getattr(legacy, field)
+                if authored.strip() and authored.split() != original.split():
+                    value = authored
+            models["PageCopy"].get_or_create(page=page, key=key, defaults={
+                "section": section, "kind": treatment, "value": value, "sort_order": order,
+            })
+    for kind, labels in IDENTITIES.items():
         if not models["Eyebrow"].filter(page=pages[kind]).exists():
-            for order, label in enumerate(IDENTITIES[kind]):
+            for order, label in enumerate(labels):
                 models["Eyebrow"].create(page=pages[kind], label=label, sort_order=order)
-    for kind, section, text in SECTIONS:
-        models["PageCopy"].get_or_create(page=pages[kind], key=f"{section}-heading", defaults={
-            "section": section, "kind": "section_label", "value": text, "sort_order": 0,
-        })
     for kind, key, asset, alt in (
         ("home", "hero", "home", "Elspeth Eastman smiling in the studio"),
         ("bio", "portrait", "bio", "Portrait of Elspeth Eastman"),
     ):
         models["PageImage"].get_or_create(page=pages[kind], key=key, defaults={"asset": assets[asset], "alt_text": alt})
-    for treatment, value, order in (
-        ("headline", "Theater kid. Internet voice experiments. One very consequential League of Legends video.", 0),
-        ("body", "Elspeth grew up in rural northern Indiana, spent her school years around theater, and began experimenting with voice work while in college. What started as a side project on YouTube eventually became a professional career spanning voice acting, streaming, music, and live appearances.", 1),
-    ):
-        models["PageCopy"].get_or_create(page=pages["bio"], key=f"short-bio-{treatment}", defaults={
-            "section": "short_bio", "kind": treatment, "value": value, "sort_order": order,
-        })
     models["MusicFeature"].get_or_create(page=pages["music"], defaults={
         "eyebrow": "Current practice", "title": "Cello", "description": "What started as learning a new instrument turned into a near-daily practice.",
         "asset": assets["cello"], "alt_text": "Elspeth practicing cello", "action_label": "Watch on YouTube", "action_url": YOUTUBE,

@@ -7,7 +7,6 @@ import warnings
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db import transaction
 from PIL import Image, ImageCms, ImageOps
 from rest_framework.exceptions import ValidationError
 
@@ -158,19 +157,15 @@ def prepare_upload(upload, *, responsive=False):
         upload.seek(0)
 
 
-def store_upload(prepared, credit, source_url):
+def store_upload(prepared, credit, source_url, *, rollback):
     asset = MediaAsset(width=prepared.width, height=prepared.height, mime_type=prepared.mime_type,
                        credit=credit, source_url=source_url)
-    # Register each successful write for rollback until the whole set is persisted.
-    with ExitStack() as cleanup:
-        asset.file.save(f"{uuid4().hex}.{prepared.extension}", ContentFile(prepared.content), save=False)
-        cleanup.callback(asset.file.delete, save=False)
-        storage = asset.file.storage
-        for width, content in prepared.variants.items():
-            name = storage.save(f"uploads/{uuid4().hex}.webp", ContentFile(content))
-            cleanup.callback(storage.delete, name)
-            asset.variants[width] = name
-        with transaction.atomic():
-            asset.save()
-        cleanup.pop_all()
+    asset.file.save(f"{uuid4().hex}.{prepared.extension}", ContentFile(prepared.content), save=False)
+    rollback.callback(asset.file.delete, save=False)
+    storage = asset.file.storage
+    for width, content in prepared.variants.items():
+        name = storage.save(f"uploads/{uuid4().hex}.webp", ContentFile(content))
+        rollback.callback(storage.delete, name)
+        asset.variants[width] = name
+    asset.save()
     return asset

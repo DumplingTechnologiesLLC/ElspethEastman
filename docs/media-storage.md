@@ -20,6 +20,10 @@ An upload creates an unattached asset. Saving its owning page or card attaches i
 
 Before rollout, verify upload, attachment, and public retrieval against the staging bucket, then replace/restart the staging app and confirm retrieval still succeeds. This PR only adds configuration and code; it provisions no infrastructure and changes no live environment settings.
 
+## Upload retries
+
+An editor can retry an upload with the same idempotency key for one day. The server prunes expired receipts in a separate, bounded operation before opening the creation transaction. If writing the asset, recording the receipt or committing the transaction fails, the request attempts to delete all files it wrote. A process crash or a storage deletion failure still requires reconciliation. A successful upload can also remain unattached if a later page save fails.
+
 ## Responsive artwork
 
 The Home hero, Bio portrait, Music artwork and the Voiceover, Press and Streaming entry editors add `responsive=true` to the authenticated upload. The server generates WebP copies from the sanitized image at widths of 480, 800, 1,200, 1,600 and 2,048 pixels. It skips sizes at or above the original width and stops before the copies together exceed 3 MiB. Each upload can create up to five extra objects. Public requests select an existing source through `srcset` and never trigger resizing.
