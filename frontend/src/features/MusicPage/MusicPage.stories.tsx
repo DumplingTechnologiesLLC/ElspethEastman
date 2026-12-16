@@ -67,7 +67,7 @@ export const musicPageView = {
     title: 'Cello',
     description:
       'What started as learning a new instrument turned into a near-daily practice.',
-    image: { url: cello, altText: 'Elspeth practicing cello' },
+    image: { url: cello, altText: 'Elspeth practicing cello', caption: '' },
     facts: [
       { label: 'Playing', value: '2+ years' },
       { label: 'Current study', value: 'Popper · Etude No. 7' },
@@ -120,7 +120,7 @@ export const musicPageView = {
     },
   ].map((row) => ({
     ...row,
-    image: { url: rib, altText: 'Ribbed amber abstract artwork' },
+    image: { url: rib, altText: 'Ribbed amber abstract artwork', caption: '' },
     action: {
       label: 'Listen',
       href: 'https://example.invalid/release',

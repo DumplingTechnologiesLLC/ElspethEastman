@@ -5,10 +5,22 @@ import { Editable } from '../Editable/Editable.presentational';
 import { tokens } from '../tokens.stylex';
 import closeIcon from '../../assets/design/close.svg';
 const css = stylex.create({
-  detail: { backgroundColor: tokens.canvas, color: tokens.foreground },
+  detail: {
+    overflowWrap: 'anywhere',
+    backgroundColor: tokens.canvas,
+    color: tokens.foreground,
+  },
   hero: {
     position: 'relative',
-    aspectRatio: { default: '1.48', '@media (max-width: 760px)': '5 / 7' },
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    // The artwork sets a minimum height. Longer headings can grow the same row.
+    '::before': {
+      content: '""',
+      gridArea: '1 / 1',
+      width: '100%',
+      aspectRatio: { default: '1.48', '@media (max-width: 760px)': '5 / 7' },
+    },
     backgroundColor: tokens.surface,
     overflow: 'hidden',
   },
@@ -26,9 +38,14 @@ const css = stylex.create({
       'linear-gradient(180deg,rgba(5,5,5,.08) 0%,rgba(5,5,5,.2) 42%,rgba(5,5,5,.95) 100%),linear-gradient(90deg,rgba(5,5,5,.25),transparent 62%)',
   },
   heading: {
-    position: 'absolute',
-    insetInline: { default: 40, '@media (max-width: 760px)': 20 },
-    bottom: { default: 30, '@media (max-width: 760px)': 22 },
+    position: 'relative',
+    gridArea: '1 / 1',
+    alignSelf: 'end',
+    paddingTop: 72,
+    paddingInline: { default: 40, '@media (max-width: 760px)': 20 },
+    paddingBottom: { default: 30, '@media (max-width: 760px)': 22 },
+    backgroundImage:
+      'linear-gradient(transparent,rgba(5,5,5,.52) 72px,transparent)',
   },
   eyebrow: {
     fontFamily: tokens.sans,
@@ -41,8 +58,11 @@ const css = stylex.create({
   title: {
     fontFamily: tokens.serif,
     fontWeight: 400,
-    fontSize: { default: 82, '@media (max-width: 760px)': 63 },
-    lineHeight: { default: 1, '@media (max-width: 760px)': '65px' },
+    fontSize: {
+      default: 'clamp(44px, 5.6vw, 82px)',
+      '@media (max-width: 760px)': 'clamp(38px, 13vw, 63px)',
+    },
+    lineHeight: 1.04,
     letterSpacing: '-.03em',
     marginTop: { default: 8, '@media (max-width: 760px)': 4 },
     marginBottom: 0,
@@ -117,13 +137,15 @@ export function WorkDetail({
   readonly onClose: () => void;
 }) {
   return (
-    <Editable actions={entry.actions} label={entry.title} placement="inside">
+    <Editable actions={entry.actions} label={entry.title}>
       <article {...stylex.props(css.detail)}>
         <div {...stylex.props(css.hero)}>
           {entry.image !== null && (
             <img
               {...stylex.props(css.image)}
               src={entry.image.url}
+              srcSet={entry.image.srcSet}
+              sizes="(max-width: 760px) 100vw, 65vw"
               alt={entry.image.altText}
               fetchPriority="high"
             />

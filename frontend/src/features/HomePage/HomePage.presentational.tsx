@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { Editable } from '../../ui/Editable/Editable.presentational';
@@ -21,8 +21,8 @@ const css = stylex.create({
       '@media (max-width: 760px)': 'minmax(0,1fr)',
     },
     gridTemplateRows: {
-      default: '130px 48px 1fr',
-      '@media (max-width: 760px)': '400px 42px 1fr',
+      default: '130px minmax(48px, auto) 1fr',
+      '@media (max-width: 760px)': '400px minmax(42px, auto) 1fr',
     },
     backgroundColor: tokens.canvas,
     color: tokens.foreground,
@@ -78,6 +78,7 @@ const css = stylex.create({
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'center',
+    paddingBlock: 8,
     gap: { default: 12, '@media (max-width: 760px)': 8 },
     paddingInline: {
       default: 'clamp(24px, 3.47vw, 60px)',
@@ -93,6 +94,20 @@ const css = stylex.create({
     color: tokens.secondary,
     textTransform: 'uppercase',
   },
+  editorIdentities: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))',
+    paddingBlock: 16,
+    gap: 14,
+  },
+  identityItem: {
+    display: 'inline-flex',
+    minWidth: 0,
+    maxWidth: '100%',
+    gap: { default: 12, '@media (max-width: 760px)': 8 },
+    alignItems: 'center',
+  },
+  label: { overflowWrap: 'anywhere', minWidth: 0 },
   rule: {
     width: 30,
     height: 1,
@@ -114,10 +129,13 @@ const css = stylex.create({
     backgroundImage:
       'radial-gradient(ellipse at 82% 10%, rgba(197,138,75,.035), transparent 32%)',
   },
-  intro: { maxWidth: 670 },
+  intro: { maxWidth: 670, overflowWrap: 'anywhere' },
   contact: {
     marginInlineStart: { default: -6, '@media (max-width: 760px)': 0 },
-    marginInlineEnd: { default: -35, '@media (max-width: 760px)': 0 },
+    marginInlineEnd: {
+      default: 'max(-35px, calc(16px - 3.47vw))',
+      '@media (max-width: 760px)': 0,
+    },
   },
   controls: {
     display: 'flex',
@@ -145,6 +163,8 @@ export function HomePage({
           {image !== null && (
             <img
               {...stylex.props(css.image)}
+              sizes="(max-width: 760px) 100vw, max(50vw, 640px)"
+              srcSet={image.srcSet}
               src={image.url}
               alt={image.altText}
               fetchPriority="high"
@@ -166,15 +186,28 @@ export function HomePage({
         <h1 {...stylex.props(css.name)}>
           Elspeth <em {...stylex.props(css.accent)}>Eastman</em>
         </h1>
-        <div {...stylex.props(css.identity)}>
-          <span {...stylex.props(css.rule)} aria-hidden="true" />
+        <div
+          {...stylex.props(
+            css.identity,
+            controls !== null && css.editorIdentities,
+          )}
+        >
+          {controls === null && (
+            <span {...stylex.props(css.rule)} aria-hidden="true" />
+          )}
           {identities.map((identity, index) => (
-            <Fragment key={identity.id}>
-              {index > 0 && <span aria-hidden="true">·</span>}
-              <Editable label="identity label" actions={identity.actions}>
-                <span>{identity.label}</span>
-              </Editable>
-            </Fragment>
+            <Editable
+              key={identity.id}
+              label="identity label"
+              actions={identity.actions}
+            >
+              <span {...stylex.props(css.identityItem)}>
+                {controls === null && index > 0 && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span {...stylex.props(css.label)}>{identity.label}</span>
+              </span>
+            </Editable>
           ))}
         </div>
         <div {...stylex.props(css.content)}>

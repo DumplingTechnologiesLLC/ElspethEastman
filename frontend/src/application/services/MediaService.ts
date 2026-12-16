@@ -14,15 +14,26 @@ export class MediaService extends Store<MediaState> implements MediaController {
     private repository: Pick<ContentRepository, 'upload'>,
     private alerts: UIAlerts,
     private session: Pick<Session, 'getSnapshot' | 'expire' | 'revision'>,
+    private digestFile: (file: File) => Promise<string>,
+    private maxUploadBytes = 10 * 1024 * 1024,
   ) {
     super({ uploading: false });
   }
-  upload: MediaController['upload'] = async (input) => {
+  upload: MediaController['upload'] = async (input, keyForDigest) => {
     if (this.getSnapshot().uploading)
       return rejectContent('An image upload is already in progress.');
-    if (!isSupportedImageMime(input.file.type) || input.file.size === 0) {
+    const oversized = input.file.size > this.maxUploadBytes;
+    if (
+      oversized ||
+      !isSupportedImageMime(input.file.type) ||
+      input.file.size === 0
+    ) {
       const result = rejectContent(
-        'Choose a nonempty JPEG, PNG, or WebP image.',
+        oversized
+          ? 'Choose an image no larger than ' +
+              this.maxUploadBytes.toLocaleString() +
+              ' bytes.'
+          : 'Choose a nonempty JPEG, PNG, or WebP image.',
       );
       reportContentFailure(
         result.error,
@@ -37,6 +48,14 @@ export class MediaService extends Store<MediaState> implements MediaController {
     this.patch({ uploading: true });
     const revision = this.session.revision();
     try {
+      if (keyForDigest) {
+        const digest = await this.digestFile(input.file);
+        if (revision !== this.session.revision())
+          return rejectContent('Your session changed. Please try again.');
+        const idempotencyKey = keyForDigest(digest);
+        if (idempotencyKey === null) return rejectContent('Upload cancelled.');
+        input = { ...input, idempotencyKey };
+      }
       const result = await this.repository.upload(input);
       if (!result.ok)
         reportContentFailure(
