@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { mockServices } from '../../../../../test/mockServices';
-import { aPageDTO } from '../../../../../test/contentFixtures';
+import { toImageUse } from '../../../application/mappers/contentMedia';
+import { aPageDTO, anImageUseDTO } from '../../../../../test/contentFixtures';
 import { toContentFailure } from '../../../application/mappers/contentFailure';
 import {
   actionFields,
@@ -13,12 +14,13 @@ import { ContentEditorWired } from '../ContentEditor.wired';
 
 function renderDraft() {
   const { services, editor } = mockServices();
+  const image = toImageUse(anImageUseDTO());
   const draft = {
     ...emptyDraft('Edit', [
       ...actionFields({ label: 'Reel', href: '', isExternal: true }, false),
-      ...imageFields(null),
+      ...imageFields(image),
     ]),
-    image: { asset: null, required: false },
+    image: { asset: image.asset, required: false },
     rows: {
       title: 'Details',
       max: 2,

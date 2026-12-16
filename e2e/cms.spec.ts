@@ -1,4 +1,5 @@
 /* oxlint-disable no-await-in-loop -- These interactions share one browser and depend on its preceding state. */
+import { copyFile, unlink } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { it, expect, login, aggregate, actionResponse } from './fixtures.ts';
 const cases = [
@@ -636,7 +637,10 @@ it('protects an open portrait draft and refreshes the image on CMS re-entry', as
     await expect(
       replacement.getByRole('img', { name: 'Current image preview' }),
     ).toHaveAttribute('src', /\/media\/uploads\//);
-    await fill(replacement, { 'Image caption': credit });
+    await fill(replacement, {
+      'Image caption': credit,
+      'Image alt text': 'New portrait in the studio',
+    });
     await publish(other, replacement, 'PATCH', endpoint);
   } finally {
     await other.close();
@@ -703,12 +707,19 @@ it('rejects corrupt media without replacing the current image, then associates a
   await expect(
     dialog.getByRole('img', { name: 'Current image preview' }),
   ).toHaveAttribute('src', entry!.image!.asset.url);
+  await expect(dialog.getByLabel('Image alt text')).toHaveValue(
+    entry!.image!.alt_text,
+  );
   await dialog
     .getByLabel('Choose image')
     .setInputFiles('portfolio/static/portfolio/v1/tristana.jpg');
   await expect(
     dialog.getByRole('img', { name: 'Current image preview' }),
   ).toHaveAttribute('src', /\/media\/uploads\//);
+  await expect(dialog.getByLabel('Image alt text')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(dialog.getByLabel('Image alt text')).toBeFocused();
+  await fill(dialog, { 'Image alt text': 'New Tristana artwork' });
   await publish(
     page,
     dialog,
@@ -1066,7 +1077,7 @@ it('requires reviewing a changed entry before featuring it', async ({
 });
 
 const mediaPath = '/api/v2/media/assets/';
-const uploadRoleImage = (page: Page, name: string) =>
+const uploadImage = (page: Page, name: string) =>
   actionResponse<{ id: string }>(
     page,
     'POST',
@@ -1095,14 +1106,21 @@ it('clears saved attribution before a replacement image can be chosen', async ({
   const source = dialog.getByLabel(/^New image source URL/);
   await credit.fill('First credit');
   await source.fill('https://example.invalid/first');
-  await uploadRoleImage(page, 'tristana');
+  await uploadImage(page, 'tristana');
   await expect(dialog.getByLabel('Choose image')).toBeDisabled();
+  await fill(dialog, {
+    'Image alt text': 'Tristana portrait',
+    'Image caption': 'Photo by Jordan',
+  });
   await dialog.getByRole('button', { name: 'Remove image' }).click();
+  await expect(dialog.getByLabel('Image alt text')).toHaveValue('');
+  await expect(dialog.getByLabel('Image caption')).toHaveValue('');
   await expect(credit).toHaveValue('');
   await expect(source).toHaveValue('');
   await credit.fill('Second credit');
-  const second = await uploadRoleImage(page, 'cadence');
+  const second = await uploadImage(page, 'cadence');
   await expect(credit).toBeDisabled();
+  await fill(dialog, { 'Image alt text': 'Cadence with her shovel' });
   const before = await aggregate(page, 'voiceover');
   if (!('roles' in before)) throw new Error('Expected voiceover roles');
   const entry = before.roles.find((row) => row.title === 'Tristana')!;
@@ -1114,18 +1132,17 @@ it('clears saved attribution before a replacement image can be chosen', async ({
   );
   const after = await aggregate(page, 'voiceover');
   expect(
-    'roles' in after &&
-      after.roles.find((row) => row.id === entry.id)?.image?.asset,
+    'roles' in after && after.roles.find((row) => row.id === entry.id)?.image,
   ).toMatchObject({
-    id: second.id,
-    credit: 'Second credit',
-    source_url: '',
+    alt_text: 'Cadence with her shovel',
+    caption: '',
+    asset: { id: second.id, credit: 'Second credit', source_url: '' },
   });
 });
 
-it('recovers a lost upload reply and accepts a different image without a key conflict', async ({
+it('recovers a lost upload reply after the original moves and accepts a different image', async ({
   page,
-}) => {
+}, info) => {
   await page.addInitScript(() => {
     const original = window.fetch.bind(window);
     let lost = 0;
@@ -1145,17 +1162,63 @@ it('recovers a lost upload reply and accepts a different image without a key con
   });
   const dialog = await editTristana(page);
   await fill(dialog, { Summary: 'Unsaved role changes' });
-  const first = await uploadRoleImage(page, 'tristana');
+  const original = info.outputPath('original.jpg');
+  await copyFile('portfolio/static/portfolio/v1/tristana.jpg', original);
+  const first = await actionResponse<{ id: string }>(
+    page,
+    'POST',
+    mediaPath,
+    () => dialog.getByLabel('Choose image').setInputFiles(original),
+    201,
+  );
   await expect(dialog.getByRole('alert')).toBeVisible();
-  const retry = await uploadRoleImage(page, 'tristana');
+  await unlink(original);
+  const retry = await uploadImage(page, 'tristana');
   await expect(dialog.getByRole('alert')).toBeVisible();
   expect(retry.id).toBe(first.id);
-  const next = await uploadRoleImage(page, 'cadence');
+  const next = await uploadImage(page, 'cadence');
   expect(next.id).not.toBe(first.id);
   await expect(dialog.getByLabel('Choose image')).toBeDisabled();
   await expect(dialog.getByLabel(/^Summary/)).toHaveValue(
     'Unsaved role changes',
   );
+});
+
+it('shows optional stream alt text only while its image is attached', async ({
+  page,
+}) => {
+  await login(page, false, '/cms/streaming');
+  const data = await aggregate(page, 'streaming');
+  if (!('entries' in data)) throw new Error('Expected streams');
+  const stream = data.entries.find((row) => !row.image)!;
+  await page
+    .getByRole('button', { name: 'Edit ' + stream.title, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const alt = dialog.getByLabel('Image alt text');
+  await expect(dialog).toBeVisible();
+  await expect(alt).toHaveCount(0);
+  await expect(dialog.getByText('Display metadata')).toHaveCount(0);
+  await uploadImage(page, 'cadence');
+  await expect(alt).toBeEnabled();
+  await expect(dialog.getByLabel('Image caption')).toHaveCount(0);
+  await alt.fill('Temporary screenshot');
+  await dialog.getByRole('button', { name: 'Remove image' }).click();
+  await expect(alt).toHaveCount(0);
+  await fill(dialog, { Title: 'Stream without a screenshot' });
+  await publish(
+    page,
+    dialog,
+    'PATCH',
+    '/api/v2/content/entries/' + stream.id + '/',
+  );
+  const after = await aggregate(page, 'streaming');
+  expect(
+    'entries' in after && after.entries.find((row) => row.id === stream.id),
+  ).toMatchObject({
+    title: 'Stream without a screenshot',
+    image: null,
+  });
 });
 
 it('blocks over-limit files in the editor before upload', async ({ page }) => {
@@ -1275,8 +1338,9 @@ it('keeps unsaved credit and source visible after a failed replacement', async (
   await expect(credit).toHaveValue('New photographer');
   await expect(source).toHaveValue('https://example.invalid/photo');
   expect(writes).toBe(0);
-  const uploaded = await uploadRoleImage(page, 'cadence');
+  const uploaded = await uploadImage(page, 'cadence');
   await expect(credit).toBeDisabled();
+  await fill(dialog, { 'Image alt text': 'Cadence artwork' });
   await publish(page, dialog, 'PATCH', path);
   expect(writes).toBe(1);
   const saved = await tristanaRecord(page);
