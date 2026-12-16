@@ -169,6 +169,60 @@ it('restores the move button after saving without taking focus from another cont
   other.remove();
 });
 
+it('returns focus to the same record when its banner disappears, even with duplicate titles', async () => {
+  let finish!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const banner = {
+    ...editableView,
+    feature: { label: 'Remove feature', apply: () => saving },
+  };
+  const cards = (featured: boolean) => (
+    <>
+      {featured && (
+        <Editable label="Stream" actions={banner}>
+          Banner
+        </Editable>
+      )}
+      <Editable
+        inCollection
+        label="Stream"
+        actions={{
+          ...editableView,
+          order: { ...editableView.order!, id: 'different' },
+        }}
+      >
+        Other
+      </Editable>
+      <Editable inCollection label="Stream" actions={editableView}>
+        Original
+      </Editable>
+    </>
+  );
+  const view = render(cards(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove feature' }));
+  view.rerender(cards(false));
+  expect(document.body).toHaveFocus();
+  finish();
+  await saving;
+  expect(screen.getAllByRole('button', { name: 'Feature' })[1]).toHaveFocus();
+});
+
+it('restores a surviving feature button unless the editor moved focus during the save', async () => {
+  render(row(false));
+  const feature = screen.getByRole('button', { name: 'Feature' });
+  const edit = screen.getByRole('button', { name: 'Edit role' });
+  fireEvent.click(feature);
+  feature.blur();
+  await Promise.resolve();
+  expect(feature).toHaveFocus();
+  fireEvent.click(feature);
+  edit.focus();
+  await Promise.resolve();
+  expect(edit).toHaveFocus();
+});
+
 it('ignores matching drops outside a collection even when the record can be reordered', () => {
   const drop = vi.fn();
   const order = { ...editableView.order!, drop };
