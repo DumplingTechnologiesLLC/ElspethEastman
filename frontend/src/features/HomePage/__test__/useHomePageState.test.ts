@@ -3,6 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import { mockServices } from '../../../../../test/mockServices';
 import {
   aHomeDTO,
+  aMediaAssetDTO,
+  anImageUseDTO,
   aVoiceoverDTO,
   aCopyDTO,
 } from '../../../../../test/contentFixtures';
@@ -49,7 +51,20 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
           section: 'other',
         }),
       ],
-      images: [{ ...aHomeDTO().images[0]!, key: 'hero' }],
+      images: [
+        {
+          ...aHomeDTO().images[0]!,
+          key: 'hero',
+          image: anImageUseDTO({
+            asset: aMediaAssetDTO({
+              sources: [
+                { width: 480, url: '/s.webp' },
+                { width: 800, url: '/m.webp' },
+              ],
+            }),
+          }),
+        },
+      ],
     }),
   );
   act(() =>
@@ -63,7 +78,11 @@ it('projects public/CMS Home from one aggregate and exposes only supported edito
   expect(hook.result.current).toMatchObject({
     ready: true,
     blocks: [{ key: 'intro-one', actions: null }],
-    image: { url: '/media/uploads/portrait.png', actions: null },
+    image: {
+      url: '/media/uploads/portrait.png',
+      srcSet: '/s.webp 480w, /m.webp 800w',
+      actions: null,
+    },
     identities: [{ label: 'Voice actor', actions: null }],
   });
   hook.rerender({
