@@ -11,6 +11,8 @@ export function isSupportedImageMime(value: string): value is MediaMime {
 export interface MediaAsset {
   readonly id: string;
   readonly url: string;
+  readonly sources?:
+    readonly { readonly width: number; readonly url: string }[] | undefined;
   readonly width: number;
   readonly height: number;
   readonly mimeType: MediaMime;
