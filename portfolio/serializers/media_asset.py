@@ -7,6 +7,7 @@ from portfolio.services.responsive_images import RESPONSIVE_WIDTHS
 # Only advertise files shipped alongside the originals. The album covers are 700px wide.
 BUNDLED_WIDTHS = {
     "seed/v1/home.jpg": RESPONSIVE_WIDTHS,
+    "seed/v1/bio.jpg": RESPONSIVE_WIDTHS,
     "seed/v1/cello.jpg": RESPONSIVE_WIDTHS,
     "seed/v1/elspeth-the-musical.jpg": (480,),
     "seed/v1/return-of-the-elspeth.jpg": (480,),

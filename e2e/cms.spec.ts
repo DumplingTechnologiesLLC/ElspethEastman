@@ -769,6 +769,7 @@ it('protects an open portrait draft and refreshes the image on CMS re-entry', as
       (slot) => slot.key === 'portrait',
     )!.image;
   const latest = await portrait();
+  expect(latest.asset.sources?.[0]?.width).toBe(480);
   await actionResponse(
     page,
     'PATCH',
@@ -797,6 +798,15 @@ it('protects an open portrait draft and refreshes the image on CMS re-entry', as
     caption: credit,
     alt_text: alt,
   });
+  await page.goto('/bio');
+  await stablePage(page);
+  const image = page.getByRole('img', { name: alt });
+  await expect(image).toHaveAttribute('srcset', /480w/);
+  const selected = await image.evaluate(
+    (element: HTMLImageElement) => new URL(element.currentSrc).pathname,
+  );
+  expect(latest.asset.sources?.map((source) => source.url)).toContain(selected);
+  expect(selected).not.toEqual(latest.asset.url);
 });
 
 it('rejects corrupt media without replacing the current image, then associates a verified upload', async ({

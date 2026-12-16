@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   aHomeDTO,
+  aBioDTO,
   aVoiceoverDTO,
   aMusicDTO,
 } from '../../../../../../test/contentFixtures';
@@ -116,10 +117,14 @@ it('preserves an unchanged action and can replace or clear it independently', as
   });
 });
 
-it('requests responsive sources only for the Home hero', () => {
+it('requests responsive sources for the Home hero and Bio portrait', () => {
   const images = [{ ...home.images[0]!, key: 'hero' }];
   const hero = { type: 'image', key: 'hero' } as const;
   expect(fixture({ ...home, images }).plan(hero)!.responsiveImage).toBe(true);
+  const bio = fixture(toPageContent(aBioDTO()));
+  expect(bio.plan({ type: 'image', key: 'portrait' })!.responsiveImage).toBe(
+    true,
+  );
   expect(
     fixture().plan({ type: 'image', key: 'portrait' })!.responsiveImage,
   ).toBe(false);

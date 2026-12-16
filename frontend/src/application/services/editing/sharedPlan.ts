@@ -69,7 +69,9 @@ export function sharedPlan(
       const image = content.images.find((item) => item.key === target.key);
       if (image === undefined) return null;
       return {
-        responsiveImage: content.kind === PageKind.Home && image.key === 'hero',
+        responsiveImage:
+          (content.kind === PageKind.Home && image.key === 'hero') ||
+          (content.kind === PageKind.Bio && image.key === 'portrait'),
         draft: {
           ...emptyDraft('Page image', imageFields(image.image)),
           image: { asset: image.image.asset, required: true },

@@ -1,4 +1,7 @@
 from uuid import uuid4
+from django.contrib.staticfiles import finders
+from PIL import Image
+from portfolio.services.responsive_images import RESPONSIVE_WIDTHS
 from portfolio.tests.base import EmptyPortfolioTestCase as TestCase
 from portfolio.models import Eyebrow, MediaAsset, Page, PageCopy, PageImage, PageKind, TriviaItem
 
@@ -53,6 +56,21 @@ class ContentReadTests(TestCase):
         self.assertEqual(image["image"]["asset"]["url"], "/static/portfolio/home.png")
         self.assertEqual(image["image"]["asset"]["credit"], "Photographer")
         self.assertEqual(set(image["image"]["asset"]), {"id", "url", "width", "height", "mime_type", "credit", "source_url", "created_at"})
+
+    def test_bio_portrait_advertises_the_webp_files_bundled_with_the_site(self):
+        bio = Page.objects.get(kind=PageKind.BIO)
+        asset = MediaAsset.objects.create(file="seed/v1/bio.jpg", width=2731, height=4096, mime_type="image/jpeg")
+        PageImage.objects.create(page=bio, key="portrait", asset=asset, alt_text="Portrait")
+        response = self.client.get(f"/api/v2/pages/{bio.public_id}/")
+        portrait = response.json()["images"][0]["image"]["asset"]
+        self.assertEqual(portrait["url"], "/static/portfolio/v1/bio.jpg")
+        self.assertEqual(portrait["sources"], [
+            {"width": width, "url": f"/static/portfolio/v1/bio-{width}.webp"}
+            for width in RESPONSIVE_WIDTHS
+        ])
+        for source in portrait["sources"]:
+            with Image.open(finders.find(source["url"].removeprefix("/static/"))) as image:
+                self.assertEqual((image.format, image.width), ("WEBP", source["width"]))
 
     def test_multiple_images_do_not_add_queries_and_uploads_use_the_storage_url(self):
         for key in ("portrait", "detail"):

@@ -58,11 +58,18 @@ export class BrowserNavigation implements Navigation {
 
   go = (path: string) => {
     if (!this.mayLeave(path)) return;
+    const previousPath = this.browser.location.pathname;
     this.browser.history.pushState(
       { portfolioIndex: ++this.position },
       '',
       path,
     );
+    // Push first so Back retains the previous entry's position. In-page
+    // selection and fragment destinations manage their own focus and scroll.
+    const { pathname, hash } = this.browser.location;
+    if (pathname !== previousPath && !hash) {
+      this.browser.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
     this.publish();
   };
 

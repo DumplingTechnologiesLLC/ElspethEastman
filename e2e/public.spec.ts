@@ -1,4 +1,31 @@
 import { it, expect, aggregate, login, stablePage } from './fixtures.ts';
+import type { SiteDTO } from '../frontend/src/application/dto/PageDTO';
+import type { Locator } from '@playwright/test';
+
+async function linksStayInCards(links: Locator) {
+  return links.evaluateAll(
+    (items) =>
+      items.length > 0 &&
+      items.every((link) => {
+        link.scrollIntoView({ block: 'center' });
+        const card = link.closest('article')!;
+        const box = link.getBoundingClientRect();
+        return (
+          card.scrollWidth <= card.clientWidth + 1 &&
+          [0.1, 0.9].every(
+            (edge) =>
+              document
+                .elementFromPoint(
+                  box.left + edge * box.width,
+                  box.top + box.height / 2,
+                )
+                ?.closest('a') === link,
+          )
+        );
+      }),
+  );
+}
+
 it.each([
   ['', 'A distinctive voice'],
   ['voiceover', 'Voiceover'],
@@ -145,6 +172,90 @@ it('fits Home labels above the intro and loads one responsive portrait', async (
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(768);
+});
+
+it('keeps Bio chapters, work links and Explore titles inside their columns and loads one portrait', async ({
+  page,
+}) => {
+  const bio = await aggregate(page, 'bio');
+  if (!('chapters' in bio)) throw new Error('Expected Bio content');
+  bio.current_items[0]!.link = {
+    label: 'twitch.tv/elspeth/collections/VoiceActingHighlights',
+    href: 'https://example.invalid/voice',
+    is_external: true,
+  };
+  bio.current_items[1]!.link = {
+    label: 'Watch here',
+    href: 'https://example.invalid/stream',
+    is_external: true,
+  };
+  bio.chapters[0]!.eyebrow = 'VoiceActingAndPerformance';
+  bio.chapters[0]!.heading = 'Learning to perform on ElspethEastman.com';
+  bio.chapters[0]!.body = 'ElspethEastman.com/VoiceActingAndPerformance'.repeat(
+    3,
+  );
+  await page.route('**/api/v2/pages/' + bio.page.id + '/', (route) =>
+    route.fulfill({ json: bio }),
+  );
+  const site = (await (
+    await page.request.get('/api/v2/site/')
+  ).json()) as SiteDTO;
+  const title = 'VoiceoverAndPerformance';
+  site.pages.find((item) => item.kind === 'voiceover')!.title = title;
+  await page.route('**/api/v2/site/', (route) => route.fulfill({ json: site }));
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/static/portfolio/v1/bio')) requests.push(path);
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bio');
+  await stablePage(page);
+  expect(requests).toEqual([expect.stringMatching(/bio-\d+\.webp$/)]);
+  const links = page.locator('[aria-label="Current work"] article a');
+  const explore = page.locator('[aria-label="Explore the work"] a');
+  await expect(explore.filter({ hasText: title })).toHaveAttribute(
+    'href',
+    '/voiceover',
+  );
+  const blocks = page.locator(
+    '[aria-label="Biography chapters"] article, [aria-label="Explore the work"] a',
+  );
+  /* oxlint-disable no-await-in-loop -- Measure after each viewport change. */
+  for (const width of [320, 390, 768, 820, 1024, 1240, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    expect(await linksStayInCards(links), 'Work links at ' + width).toBe(true);
+    expect(
+      await blocks.evaluateAll((items) =>
+        items.every((item) => item.scrollWidth <= item.clientWidth + 1),
+      ),
+      'Chapters and Explore at ' + width,
+    ).toBe(true);
+  }
+  /* oxlint-enable no-await-in-loop */
+});
+
+it('starts at the top on a second visit to Music from Bio Explore', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bio');
+  await stablePage(page);
+  const music = page
+    .locator('[aria-label="Explore the work"]')
+    .getByRole('link', { name: 'Music' });
+  await music.click();
+  await expect(page).toHaveURL('/music');
+  await stablePage(page);
+  await page.goBack();
+  await expect(page).toHaveURL('/bio');
+  await stablePage(page);
+  await music.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await music.click();
+  await expect(page).toHaveURL('/music');
+  await stablePage(page);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 it('navigates through the responsive menu and restores toggle focus with Escape', async ({
@@ -418,28 +529,9 @@ it('keeps long stream and clip links inside their own cards', async ({
   /* oxlint-disable no-await-in-loop -- Each hit test needs its card in the current viewport. */
   for (const width of [320, 768, 1240, 1440]) {
     await page.setViewportSize({ width, height: 960 });
-    expect(
-      await links.evaluateAll((items) =>
-        items.every((link) => {
-          link.scrollIntoView({ block: 'center' });
-          const card = link.closest('article')!;
-          const box = link.getBoundingClientRect();
-          return (
-            card.scrollWidth <= card.clientWidth + 1 &&
-            [0.1, 0.9].every(
-              (edge) =>
-                document
-                  .elementFromPoint(
-                    box.left + edge * box.width,
-                    box.top + box.height / 2,
-                  )
-                  ?.closest('a') === link,
-            )
-          );
-        }),
-      ),
-      'Link hit targets at ' + width,
-    ).toBe(true);
+    expect(await linksStayInCards(links), 'Link hit targets at ' + width).toBe(
+      true,
+    );
   }
   /* oxlint-enable no-await-in-loop */
 });
