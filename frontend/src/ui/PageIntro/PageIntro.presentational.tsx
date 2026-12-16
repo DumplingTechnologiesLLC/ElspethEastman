@@ -194,6 +194,7 @@ export function PageIntro({
         >
           {identities.map((item, index) => (
             <Editable
+              inCollection
               key={item.id}
               label={editorLabel('identity label', index, item.label)}
               actions={item.actions}
@@ -211,6 +212,7 @@ export function PageIntro({
           {fallbackHeading !== null && <Title text={fallbackHeading} primary />}
           {blocks.map((block, index) => (
             <Editable
+              inCollection
               key={block.key}
               label={editorLabel('intro text', index, block.text)}
               actions={block.actions}
@@ -263,6 +265,7 @@ export function PageIntro({
           <div {...stylex.props(css.facts, controls !== null && css.editing)}>
             {trivia.map((item, index) => (
               <Editable
+                inCollection
                 key={item.id}
                 label={editorLabel('fact', index, item.label)}
                 actions={item.actions}
