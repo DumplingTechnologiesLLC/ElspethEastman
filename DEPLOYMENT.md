@@ -19,7 +19,7 @@ A failed Heroku build or migration release needs investigation even when GitHub 
 
 ## Build and migration behavior
 
-The Node buildpack runs before Python. The Node buildpack installs the root pnpm lockfile and runs `heroku-postbuild`. Vite compiles React and writes the full Git commit to `/static/revision.json`, alongside a Django-compatible asset manifest. The Python buildpack installs `poetry.lock` with Poetry and collects the generated static files. Build output is ignored by Git; frontend edits need no manual bundle commit.
+The Node buildpack runs before Python. The Node buildpack installs the root pnpm lockfile and runs `heroku-postbuild`. Vite compiles React and writes the full Git commit, entry script and SHA-256 checksums of the compiled scripts and stylesheets to `/static/revision.json`. It also produces a Django-compatible asset manifest. The Python buildpack installs `poetry.lock` with Poetry and collects the generated static files. Build output is ignored by Git; frontend edits need no manual bundle commit.
 
 The `release` process runs `python manage.py migrate --noinput` on each release, including subsequent Review App updates. Keep migrations compatible with the previous application version. Data initialization must preserve content already edited through the CMS.
 
@@ -35,7 +35,11 @@ The inline form sends a UUIDv4 `Idempotency-Key` per message. Both contact route
 
 Run the [Playwright regression suite](e2e/README.md) before submitting a behavior change. Review intentional screenshot and API snapshot updates in the same PR. CI publishes its HTML report, failure screenshots, videos, and traces as artifacts for 14 days.
 
-Run `python scripts/smoke-deployment.py <preview-or-staging-url> <full-git-sha>` to verify the served revision, all six registry-derived public/CMS routes, page aggregate identities, JavaScript bundles, and retained legacy APIs. Renamed page slugs come from the deployed registry. Add `--contact` to submit a sample message to the console backend after the read checks pass. The script rejects production's URL. Unit tests cover its network boundary without contacting a deployment; the script participates in the 100% backend coverage gate.
+Run `python scripts/smoke-deployment.py <preview-or-staging-url> <full-git-sha>` with the HTTPS origin shown in the Heroku pipeline. The default check uses only GET requests. It verifies the deployed commit, all six unique page identities and current slugs, the renderer inputs for each page, public and CMS routes, login, and historical API reads. Redirects fail the check. Each shell must include the build entry script and a stylesheet. The checker downloads each referenced bundle once, verifies its MIME type and compares its bytes with the build checksum.
+
+Add `--contact` to exercise the real contact form after those checks pass. The command asks `OPTIONS /api/v2/contact/` to confirm that the app is a Review App or staging with console email. The server checks the same condition when it receives the marked submission. Production, live email backends and deployments without this confirmation cannot opt in. The first successful submission consumes one normal quota slot. Retries for the same origin and commit reuse the contact receipt during its 30-day retention window. A replay confirms the earlier delivery. Use a new deployment commit to test a new delivery.
+
+The deployment tests use Django and the compiled build locally. When changing `PageContentDTO`, update the required renderer fields in `scripts/smoke-deployment.py` and test the affected page.
 
 For local checks, use Node 22.22.3, pnpm 12.18.0, Python 3.11, and Poetry 2.5.1:
 
