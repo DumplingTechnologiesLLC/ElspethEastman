@@ -11,6 +11,7 @@ export interface Session extends Readable<SessionState> {
   start: () => Unsubscribe;
   change: (key: 'username' | 'password', value: string) => void;
   login: () => Promise<void>;
+  retryValidation: () => Promise<void>;
   logout: () => Promise<void>;
   navigate: (path: string) => void;
   replace: (path: string) => void;

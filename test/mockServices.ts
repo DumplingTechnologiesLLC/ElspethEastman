@@ -89,6 +89,7 @@ export function mockServices() {
     logout: vi.fn().mockResolvedValue(undefined),
     navigate: vi.fn(),
     replace: vi.fn(),
+    retryValidation: vi.fn().mockResolvedValue(undefined),
     expire: vi.fn(),
     revision: vi.fn(() => 0),
   };
@@ -151,18 +152,23 @@ export function mockServices() {
     changeRow: vi.fn(),
     removeRow: vi.fn(),
     moveRow: vi.fn(),
-    upload: vi.fn(),
+    selectImage: vi.fn(),
     removeImage: vi.fn(),
     save: vi.fn(),
     confirmDelete: vi.fn(),
     remove: vi.fn(),
   };
   const services: ServiceContainer = {
+    recovery: { ...observable<string | null>(null), discard: vi.fn() },
     session,
     notifications,
     contact,
     site,
-    media: { ...observable({ uploading: false }), upload: vi.fn() },
+    media: {
+      ...observable({ uploading: false }),
+      validateFile: vi.fn(),
+      upload: vi.fn(),
+    },
     page: vi.fn(() => page),
     editor: vi.fn(() => editor),
     skills: vi.fn(() => skills),
