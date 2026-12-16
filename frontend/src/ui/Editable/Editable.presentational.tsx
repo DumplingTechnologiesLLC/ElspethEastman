@@ -25,10 +25,7 @@ const css = stylex.create({
     justifyContent: 'flex-end',
     gap: 2,
     padding: 2,
-    position: 'absolute',
-    top: -26,
-    right: 0,
-    zIndex: 2,
+    flexWrap: 'wrap',
     animationName: appear,
     animationDuration: {
       default: '.16s',
@@ -36,7 +33,11 @@ const css = stylex.create({
     },
     animationTimingFunction: 'ease-out',
   },
-  inside: { top: 2, right: 2 },
+  // In normal flow the toolbar grows with its buttons. Leave room for the drag handle.
+  below: { marginTop: 6, padding: 4, paddingInlineStart: 44, gap: 4 },
+  touch: { width: 36, height: 36 },
+  belowGrip: { bottom: 4, left: 4 },
+  inside: { position: 'absolute', top: 2, right: 2, zIndex: 2 },
   button: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -79,12 +80,12 @@ export function Editable({
   actions,
   label,
   children,
-  placement = 'above',
+  placement = 'below',
 }: {
   readonly actions: EditableActions | null;
   readonly label: string;
   readonly children: ReactNode;
-  readonly placement?: 'above' | 'inside';
+  readonly placement?: 'below' | 'inside';
 }) {
   if (actions === null) return children;
   const { order, disabled } = actions;
@@ -115,20 +116,30 @@ export function Editable({
     >
       {children}
       {order !== null && (
-        <span {...stylex.props(css.grip)} title="Drag to reorder">
+        <span
+          {...stylex.props(
+            css.grip,
+            placement === 'below' && css.belowGrip,
+            placement === 'below' && css.touch,
+          )}
+          title="Drag to reorder"
+        >
           <img src={gripIcon} alt="" />
         </span>
       )}
       <div
         role="group"
         aria-label={`${label} editor controls`}
-        {...stylex.props(css.tools, placement === 'inside' && css.inside)}
+        {...stylex.props(
+          css.tools,
+          placement === 'inside' ? css.inside : css.below,
+        )}
       >
         {order !== null && (
           <>
             <button
               type="button"
-              {...stylex.props(css.button)}
+              {...stylex.props(css.button, placement === 'below' && css.touch)}
               aria-label={`Move ${label} up`}
               disabled={disabled || order.up === null}
               onClick={order.up ?? undefined}
@@ -137,7 +148,7 @@ export function Editable({
             </button>
             <button
               type="button"
-              {...stylex.props(css.button)}
+              {...stylex.props(css.button, placement === 'below' && css.touch)}
               aria-label={`Move ${label} down`}
               disabled={disabled || order.down === null}
               onClick={order.down ?? undefined}
@@ -159,7 +170,11 @@ export function Editable({
         {actions.remove !== null && (
           <button
             type="button"
-            {...stylex.props(css.button, css.danger)}
+            {...stylex.props(
+              css.button,
+              placement === 'below' && css.touch,
+              css.danger,
+            )}
             disabled={disabled}
             onClick={actions.remove}
             aria-label={`Delete ${label}`}
@@ -169,7 +184,7 @@ export function Editable({
         )}
         <button
           type="button"
-          {...stylex.props(css.button)}
+          {...stylex.props(css.button, placement === 'below' && css.touch)}
           disabled={disabled}
           onClick={actions.edit}
           aria-label={`Edit ${label}`}
