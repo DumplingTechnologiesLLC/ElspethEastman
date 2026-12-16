@@ -4,6 +4,7 @@ import { InteriorLayout } from '../../ui/InteriorLayout/InteriorLayout.presentat
 import { PageIntro } from '../../ui/PageIntro/PageIntro.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { CoverageCard } from '../../ui/CoverageCard/CoverageCard.presentational';
+import { WorkCard } from '../../ui/WorkCard/WorkCard.presentational';
 import { WorkDetail } from '../../ui/WorkDetail/WorkDetail.presentational';
 import { Editable } from '../../ui/Editable/Editable.presentational';
 import { Button } from '../../ui/Controls/Controls.presentational';
@@ -11,13 +12,19 @@ import { tokens } from '../../ui/tokens.stylex';
 import { useEntryFocus } from '../../ui/useEntryFocus';
 import type { usePressPageState } from './usePressPageState';
 const css = stylex.create({
-  stack: { display: 'flex', flexDirection: 'column', gap: 14, outline: 'none' },
+  stack: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 14,
+    outline: 'none',
+    containerType: 'inline-size',
+  },
   section: { display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 },
   grid: {
     display: 'grid',
     gridTemplateColumns: {
       default: 'repeat(2,minmax(0,1fr))',
-      '@media (max-width: 760px)': 'minmax(0,1fr)',
+      '@container (max-width: 720px)': 'minmax(0,1fr)',
     },
     gap: 12,
   },
@@ -38,10 +45,12 @@ const css = stylex.create({
   row: {
     display: 'grid',
     gridTemplateColumns: {
-      default: '90px minmax(0,1fr) auto',
-      '@media (max-width: 760px)': '44px minmax(0,1fr)',
+      default: '90px minmax(0,1fr) fit-content(30%)',
+      '@container (max-width: 600px)': 'minmax(44px, 18%) minmax(0,1fr)',
     },
-    gap: 18,
+    columnGap: 18,
+    rowGap: 6,
+    overflowWrap: 'anywhere',
     padding: '16px 2px',
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
@@ -63,7 +72,8 @@ const css = stylex.create({
     letterSpacing: '1.2px',
     textTransform: 'uppercase',
     color: tokens.copy,
-    gridColumn: { default: 'auto', '@media (max-width: 760px)': 2 },
+    gridColumn: { default: 'auto', '@container (max-width: 600px)': 2 },
+    textAlign: { default: 'right', '@container (max-width: 600px)': 'left' },
   },
   controls: { display: 'flex', flexWrap: 'wrap', gap: 8, paddingBlock: 12 },
   empty: {
@@ -131,9 +141,9 @@ export function PressPage({
             {featured !== null && (
               <>
                 <h2 {...stylex.props(css.label)}>Featured</h2>
-                <CoverageCard
+                <WorkCard
                   entry={featured}
-                  featured
+                  banner
                   onOpen={(button) => select(featured.id, button)}
                 />
               </>
