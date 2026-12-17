@@ -12,7 +12,7 @@ export interface CopyInputDTO extends KeyedPageScopeDTO {
   value: string;
 }
 export interface CopyChangesDTO extends KeyedPageScopeDTO {
-  revision?: string;
+  revision: string;
   kind?: CopyKindDTO;
   value?: string;
 }

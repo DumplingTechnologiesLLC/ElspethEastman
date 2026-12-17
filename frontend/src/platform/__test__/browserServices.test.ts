@@ -5,10 +5,6 @@ import { browserServices, tokenKey } from '../browserServices';
 import { useSessionService } from '../../hooks/useSessionService';
 import { useUIAlertService } from '../../hooks/useUIAlertService';
 import { useContactService } from '../../hooks/useContactService';
-import { useSkillsService } from '../../hooks/useSkillsService';
-import { useProjectsService } from '../../hooks/useProjectsService';
-import { useExperienceService } from '../../hooks/useExperienceService';
-import { useFooterService } from '../../hooks/useFooterService';
 import { useSiteService } from '../../hooks/useSiteService';
 import { usePageService } from '../../hooks/usePageService';
 import { useMediaService } from '../../hooks/useMediaService';
@@ -76,31 +72,9 @@ it('creates independent request-scoped domain aggregates with interface-based ac
   expect(useSessionService(first)).toBe(first.session);
   expect(useUIAlertService(first)).toBe(first.notifications);
   expect(useContactService(first)).toBe(first.contact);
-  const skills = renderHook(useSkillsService, {
-    initialProps: { services: first, editor: true },
-  });
-  const original = skills.result.current;
-  skills.rerender({ services: first, editor: true });
-  expect(skills.result.current).toBe(original);
-  expect(original.getSnapshot().loaded).toBe(false);
-  expect(
-    renderHook(useProjectsService, {
-      initialProps: { services: first, mode: 'all' as const },
-    }).result.current.getSnapshot().projects,
-  ).toEqual([]);
-  expect(
-    renderHook(useExperienceService, {
-      initialProps: { services: first },
-    }).result.current.getSnapshot().year,
-  ).toBe(2026);
-  expect(
-    renderHook(useFooterService, {
-      initialProps: { services: first },
-    }).result.current.getSnapshot().loaded,
-  ).toBe(false);
   first.dispose();
 });
-it('binds navigation, token storage, confirmation and timers to its owning window', async () => {
+it('binds navigation, token storage and timers to its owning window', async () => {
   vi.useFakeTimers();
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/');
@@ -112,46 +86,47 @@ it('binds navigation, token storage, confirmation and timers to its owning windo
           JSON.stringify(
             String(path).includes('login')
               ? { token: 'abc' }
-              : { isAuthenticated: true },
+              : { isAuthenticated: true, editorId: 'editor' },
           ),
           { status: 200 },
         ),
     );
   vi.stubGlobal('fetch', fetcher);
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const services = browserServices(window);
-  expect(services.experience().getSnapshot().year).toBe(
-    new Date().getFullYear(),
-  );
+  expect(services.site.year).toBe(new Date().getFullYear());
   const stop = services.session.start();
   services.session.change('username', 'Editor');
   services.session.change('password', 'Password');
   await services.session.login();
   expect(window.sessionStorage.getItem(tokenKey)).toBe('abc');
-  services.session.navigate('/projects');
-  expect(services.session.getSnapshot().path).toBe('/projects');
+  services.session.navigate('/voiceover');
+  expect(services.session.getSnapshot().path).toBe('/voiceover');
   services.session.navigate(
-    '/projects?role=00000000-0000-4000-8000-000000000004#roles',
+    '/voiceover?role=00000000-0000-4000-8000-000000000004#roles',
   );
   expect(services.session.getSnapshot().path).toBe(
-    '/projects?role=00000000-0000-4000-8000-000000000004#roles',
+    '/voiceover?role=00000000-0000-4000-8000-000000000004#roles',
   );
   const historyLength = window.history.length;
   services.session.replace(
-    '/projects?role=00000000-0000-4000-8000-000000000005#roles',
+    '/voiceover?role=00000000-0000-4000-8000-000000000005#roles',
   );
   expect(window.history.length).toBe(historyLength);
   expect(services.session.getSnapshot().path).toBe(
-    '/projects?role=00000000-0000-4000-8000-000000000005#roles',
+    '/voiceover?role=00000000-0000-4000-8000-000000000005#roles',
   );
   window.dispatchEvent(new PopStateEvent('popstate'));
+  window.history.replaceState(
+    null,
+    '',
+    '/voiceover?role=00000000-0000-4000-8000-000000000005#changed',
+  );
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(services.session.getSnapshot().path).toBe(
+    '/voiceover?role=00000000-0000-4000-8000-000000000005#changed',
+  );
   window.dispatchEvent(new StorageEvent('storage'));
   await Promise.resolve();
-  const projects = services.projects('editor');
-  await projects.remove('00000000-0000-4000-8000-000000000001');
-  expect(confirm).toHaveBeenCalledWith(
-    expect.stringContaining('delete this item'),
-  );
   fetcher.mockImplementation(async () => new Response('{}', { status: 200 }));
   await services.session.logout();
   expect(window.sessionStorage.getItem(tokenKey)).toBeNull();
@@ -197,4 +172,18 @@ it('uses a SHA-256 digest of the selected bytes for upload retries', async () =>
   );
   expect(fetcher).not.toHaveBeenCalled();
   services.dispose();
+});
+
+it('starts the public site even when the browser blocks tab storage', () => {
+  const blocked = vi
+    .spyOn(window, 'sessionStorage', 'get')
+    .mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+  try {
+    const services = browserServices(window);
+    expect(services.session.getSnapshot().authenticated).toBe(false);
+  } finally {
+    blocked.mockRestore();
+  }
 });

@@ -2,6 +2,7 @@ import type {
   Page,
   PageId,
   PageMetadataInput,
+  RecordChanges,
   PageScope,
 } from '../models/Page';
 import type { ContentResult } from '../models/ContentResult';
@@ -29,12 +30,9 @@ export interface PageCollectionController<TRecord, TInput extends PageScope> {
   ) => Promise<ContentResult<TRecord>>;
   update: (
     id: string,
-    changes: Partial<Omit<TInput, 'pageId'>>,
+    changes: RecordChanges<TInput>,
   ) => Promise<ContentResult<TRecord>>;
-  remove: (
-    id: string,
-    expectedRevision?: string,
-  ) => Promise<ContentResult<void>>;
+  remove: (original: TRecord) => Promise<ContentResult<void>>;
 }
 
 export interface PageController extends Readable<PageContentState> {
@@ -51,7 +49,7 @@ export interface PageController extends Readable<PageContentState> {
     ) => Promise<ContentResult<PageCopy>>;
     remove: (
       key: string,
-      expectedRevision?: string,
+      expectedRevision: string,
     ) => Promise<ContentResult<void>>;
   };
   image: (

@@ -1,3 +1,4 @@
+import { useSessionCheck } from '../../hooks/useSessionCheck';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   EditorFieldKey,
@@ -22,6 +23,7 @@ export interface ContentEditorWiring {
   readonly pageId: PageId;
 }
 export function useContentEditorState(props: ContentEditorWiring) {
+  const check = useSessionCheck(props.services);
   const controller = useContentEditorService(props);
   useEffect(() => () => controller.cancel('unmount'), [controller]);
   const state = useSyncExternalStore(
@@ -75,6 +77,7 @@ export function useContentEditorState(props: ContentEditorWiring) {
   }
 
   return {
+    check,
     form:
       draft === null
         ? null

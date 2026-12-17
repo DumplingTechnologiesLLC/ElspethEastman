@@ -1,12 +1,16 @@
 import * as stylex from '@stylexjs/stylex';
 import type { CopyBlockView } from '../../application/viewModels/PageElements';
 import { CopyKind } from '../../domain/models/PageCopy';
+import { editorLabel } from '../Editable/editorLabel';
 import { Editable } from '../Editable/Editable.presentational';
 import { tokens } from '../tokens.stylex';
 const css = stylex.create({
   compactBody: { fontSize: 12.48, lineHeight: 1.58 },
   compactTitle: {
-    fontSize: { default: 44.928, '@media (max-width: 760px)': 30 },
+    fontSize: {
+      default: 'clamp(24px, 3.125vw, 44.928px)',
+      '@media (max-width: 760px)': 30,
+    },
     lineHeight: 1.08,
   },
   sectionHeading: {
@@ -17,7 +21,12 @@ const css = stylex.create({
     textTransform: 'none',
     color: tokens.foreground,
   },
-  group: { display: 'flex', flexDirection: 'column', gap: 14 },
+  group: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 14,
+    overflowWrap: 'anywhere',
+  },
   headline: {
     fontFamily: tokens.serif,
     fontWeight: 400,
@@ -80,13 +89,13 @@ export function CopyBlocks({
 }) {
   return (
     <div {...stylex.props(css.group)}>
-      {blocks.map((block) => {
+      {blocks.map((block, index) => {
         const Element = elements[block.kind];
         return (
           <Editable
             inCollection
             key={block.key}
-            label="text block"
+            label={editorLabel('text block', index, block.text)}
             actions={block.actions}
           >
             <Element

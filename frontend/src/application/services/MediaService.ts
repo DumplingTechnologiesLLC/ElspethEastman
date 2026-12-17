@@ -1,3 +1,4 @@
+import { publishingPaused } from '../../domain/models/SessionState';
 import { rejectContent } from '../../domain/models/ContentResult';
 import { isSupportedImageMime } from '../../domain/models/MediaAsset';
 import type { ContentRepository } from '../../domain/ports/ContentRepository';
@@ -56,6 +57,8 @@ export class MediaService extends Store<MediaState> implements MediaController {
         if (idempotencyKey === null) return rejectContent('Upload cancelled.');
         input = { ...input, idempotencyKey };
       }
+      if (publishingPaused(this.session.getSnapshot()))
+        return rejectContent('Verify your editor session before publishing.');
       const result = await this.repository.upload(input);
       if (!result.ok)
         reportContentFailure(

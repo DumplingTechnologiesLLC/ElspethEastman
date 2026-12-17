@@ -16,7 +16,6 @@ export function collectionPlan<
   const record = id === null ? null : rows.find((row) => row.id === id);
   if (record === undefined) return null;
   // Keep the original revision even if the page refreshes while the draft is open.
-  const revision = record?.revision;
   return {
     draft: describe(record),
     save: (draft, intent) =>
@@ -24,10 +23,8 @@ export function collectionPlan<
         ? controller.create({ ...input(draft), ...intent })
         : controller.update(record.id, {
             ...input(draft),
-            ...(revision !== undefined && { expectedRevision: revision }),
+            expectedRevision: record.revision,
           }),
-    ...(record === null
-      ? {}
-      : { remove: () => controller.remove(record.id, revision) }),
+    ...(record === null ? {} : { remove: () => controller.remove(record) }),
   };
 }
