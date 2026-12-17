@@ -26,15 +26,16 @@ class ContentMutationTests(TestCase):
 
     def test_page_metadata_keeps_identity_and_omitted_values_and_clears_external_action(self):
         endpoint = f"/api/v2/pages/{self.voice.public_id}/"
-        response = self.send("patch", endpoint, {"title": "Characters", "slug": "characters", "expected_primary_action": None,
+        response = self.send("patch", endpoint, {"title": "Characters", "expected_title": self.voice.title, "slug": "characters",
+                             "expected_slug": self.voice.slug, "expected_primary_action": None,
                              "primary_action": {"label": "Play reel", "url": "https://example.invalid/reel"}})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["primary_action"], {"label": "Play reel", "href": "https://example.invalid/reel", "is_external": True})
         self.assertEqual(response.json()["id"], str(self.voice.public_id))
         self.assertEqual(response.json()["kind"], "voiceover")
-        self.assertEqual(self.send("patch", endpoint, {"title": "Roles"}).json()["slug"], "characters")
+        self.assertEqual(self.send("patch", endpoint, {"title": "Roles", "expected_title": "Characters"}).json()["slug"], "characters")
         self.assertEqual(self.send("patch", endpoint, {"primary_action": None, "expected_primary_action": {"label": "Play reel", "url": "https://example.invalid/reel"}}).json()["primary_action"], None)
-        self.assertEqual(self.send("patch", f"/api/v2/pages/{self.home.public_id}/", {"slug": ""}).status_code, 200)
+        self.assertEqual(self.send("patch", f"/api/v2/pages/{self.home.public_id}/", {"slug": "", "expected_slug": ""}).status_code, 200)
         self.assertEqual(self.send("patch", f"/api/v2/pages/{self.bio.public_id}/", {"primary_action": None, "expected_primary_action": None}).status_code, 200)
 
     def test_action_changes_require_the_original_label_and_url_without_blocking_other_settings(self):
@@ -48,11 +49,28 @@ class ContentMutationTests(TestCase):
         for expected, replacement in ((original, {**original, "label": "Watch"}), (original, None), (None, original),
                                       ({**current, "label": "Play now"}, original)):
             with self.subTest(expected=expected, replacement=replacement):
-                response = self.send("patch", endpoint, {"primary_action": replacement, "expected_primary_action": expected, "slug": "stale"})
+                response = self.send("patch", endpoint, {"primary_action": replacement, "expected_primary_action": expected, "slug": "stale", "expected_slug": self.voice.slug})
                 self.assertEqual(response.status_code, 409)
-        saved = self.send("patch", endpoint, {"title": "Characters"}).json()
+        saved = self.send("patch", endpoint, {"title": "Characters", "expected_title": self.voice.title}).json()
         self.assertEqual(saved["primary_action"]["href"], current["url"])
         self.assertEqual(saved["slug"], "voiceover")
+
+    def test_each_metadata_change_requires_its_own_snapshot_and_rejects_the_whole_stale_patch(self):
+        endpoint = f"/api/v2/pages/{self.voice.public_id}/"
+        for field in ("slug", "title"):
+            with self.subTest(field=field):
+                expected = f"expected_{field}"
+                original = getattr(self.voice, field)
+                self.assert_invalid(self.send("patch", endpoint, {field: "first"}), expected)
+                self.assert_invalid(self.send("patch", endpoint, {expected: original}), field)
+                first = self.send("patch", endpoint, {field: "first", expected: original})
+                self.assertEqual(first.status_code, 200)
+                stale = self.send("patch", endpoint, {
+                    field: "second", expected: original, "expected_primary_action": None,
+                    "primary_action": {"label": "Watch", "url": "https://example.invalid/watch"},
+                })
+                self.assertEqual(stale.status_code, 409)
+                self.assertEqual(self.client.get(endpoint).json()["page"], first.json())
 
     def test_page_metadata_rejects_invalid_routes_and_immutable_identity(self):
         for page, data, field in (

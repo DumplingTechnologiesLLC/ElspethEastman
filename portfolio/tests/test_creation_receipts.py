@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.db import OperationalError, close_old_connections, connection
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -18,7 +19,8 @@ from portfolio.models import Appearance, CreationReceipt, MediaAsset, Page, Page
 from portfolio.tests.base import EmptyPortfolioTestCase
 from portfolio.serializers.media_upload import MediaUploadSerializer
 from portfolio.services.media_upload import store_upload
-from portfolio.tests.test_media import image_file
+from portfolio.services.responsive_images import RESPONSIVE_WIDTHS
+from portfolio.tests.test_media import encode_upload, image_file
 
 
 APPEARANCES = "/api/v2/press/appearances/"
@@ -120,16 +122,19 @@ class CreationReceiptTests(EmptyPortfolioTestCase):
     @override_settings(MEDIA_UPLOADS_ENABLED=True)
     def test_failed_receipt_removes_stored_files_and_allows_a_clean_retry(self):
         save = CreationReceipt.save
+        file_count = 1 + len(RESPONSIVE_WIDTHS)
 
         def fail_completion(receipt, **kwargs):
             if receipt.record_id is not None:
                 self.assertTrue(MediaAsset.objects.exists())
-                self.assertEqual(len(list(Path(root).glob("uploads/*"))), 1)
+                self.assertEqual(len(list(Path(root).glob("uploads/*"))), file_count)
                 raise OperationalError("Receipt write failed")
             return save(receipt, **kwargs)
 
         def upload():
-            return self.client.post(UPLOADS, {"file": image_file()}, **self.headers)
+            with Image.new("RGB", (2100, 1200), color="blue") as image:
+                payload = {"file": encode_upload(image, "JPEG"), "responsive": "true"}
+                return self.client.post(UPLOADS, payload, **self.headers)
 
         with TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
             with patch.object(CreationReceipt, "save", fail_completion):
@@ -141,7 +146,7 @@ class CreationReceiptTests(EmptyPortfolioTestCase):
             response = upload()
             self.assertEqual(response.status_code, 201)
             self.assertEqual(upload().json(), response.json())
-            self.assertEqual(len(list(Path(root).glob("uploads/*"))), 1)
+            self.assertEqual(len(list(Path(root).glob("uploads/*"))), file_count)
 
     @override_settings(MEDIA_UPLOADS_ENABLED=True)
     def test_upload_retries_do_not_write_a_second_file_or_reuse_a_key_for_different_bytes(self):

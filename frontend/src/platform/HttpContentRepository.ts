@@ -5,7 +5,7 @@ import type {
 import type { Http, WriteCondition } from '../domain/ports/Http';
 import type { ContentResult } from '../domain/models/ContentResult';
 import type { Method } from '../domain/models/Method';
-import type { PageScope } from '../domain/models/Page';
+import type { OrderedPageRecord, PageScope } from '../domain/models/Page';
 import type { Eyebrow, EyebrowInput } from '../domain/models/Eyebrow';
 import type { Trivia, TriviaInput } from '../domain/models/Trivia';
 import type {
@@ -102,7 +102,12 @@ export class HttpContentRepository implements ContentRepository {
       ContentEntryInput,
       ContentEntryDTO,
       ContentEntry
-    >('/api/v2/content/entries/', writeContentEntry, toContentEntry);
+    >(
+      '/api/v2/content/entries/',
+      writeContentEntry,
+      toContentEntry,
+      (entry) => '?expected_featured=' + String(entry.isFeatured),
+    );
     this.releases = this.collection<
       MusicReleaseInput,
       MusicReleaseDTO,
@@ -185,23 +190,21 @@ export class HttpContentRepository implements ContentRepository {
 
   private async remove(
     path: string,
-    expectedRevision?: string,
+    expectedRevision: string,
   ): Promise<ContentResult<void>> {
-    const reply = await this.send(
-      path,
-      'DELETE',
-      undefined,
-      expectedRevision ? { expectedRevision } : undefined,
-    );
+    const reply = await this.send(path, 'DELETE', undefined, {
+      expectedRevision,
+    });
     return reply.status === 204
       ? { ok: true, value: undefined }
       : { ok: false, error: toContentFailure(reply.status, reply.data) };
   }
 
-  private collection<Input extends PageScope, DTO, T>(
+  private collection<Input extends PageScope, DTO, T extends OrderedPageRecord>(
     path: string,
     write: (input: Partial<Omit<Input, 'pageId'>>) => object,
     map: (dto: DTO) => T,
+    deleteQuery: (original: T) => string = () => '',
   ): OwnedCollectionRepository<T, Input> {
     return {
       create: (input) =>
@@ -213,8 +216,17 @@ export class HttpContentRepository implements ContentRepository {
           input.idempotencyKey,
         ),
       update: (id, input) =>
-        this.read(`${path}${id}/`, 'PATCH', write(input), map),
-      remove: (id, revision) => this.remove(`${path}${id}/`, revision),
+        this.read(
+          `${path}${id}/`,
+          'PATCH',
+          { ...write(input), revision: input.expectedRevision },
+          map,
+        ),
+      remove: (original) =>
+        this.remove(
+          `${path}${original.id}/${deleteQuery(original)}`,
+          original.revision,
+        ),
     };
   }
 
@@ -284,6 +296,7 @@ export class HttpContentRepository implements ContentRepository {
   upload: ContentRepository['upload'] = (input) => {
     const body = new FormData();
     body.append('file', input.file);
+    if (input.responsive) body.append('responsive', 'true');
     body.append('credit', input.credit);
     body.append('source_url', input.sourceUrl);
     return this.read(

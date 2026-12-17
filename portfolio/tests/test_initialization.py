@@ -19,6 +19,31 @@ repair = import_module("portfolio.migrations.0014_reconcile_seed_copy")
 
 
 class StartupContentTests(TestCase):
+    def assert_bundled_images(self, asset, widths):
+        self.assertEqual([item["width"] for item in asset["sources"]], widths)
+        original = asset["url"].split("portfolio/")[-1]
+        for item in asset["sources"]:
+            native = item["width"] == asset["width"]
+            file = original if native else f"{original.removesuffix('.jpg')}-{item['width']}.webp"
+            name = f"portfolio/{file}"
+            self.assertTrue(item["url"].endswith(name))
+            with Image.open(finders.find(name)) as image:
+                self.assertEqual(image.format, "JPEG" if native else "WEBP")
+                self.assertEqual(image.width, item["width"])
+                self.assertEqual(image.height, round(image.width * asset["height"] / asset["width"]))
+
+    def test_home_and_music_sources_match_the_bundled_files(self):
+        home = Page.objects.get(kind=PageKind.HOME)
+        content = self.client.get(f"/api/v2/pages/{home.public_id}/").json()
+        hero = next(slot for slot in content["images"] if slot["key"] == "hero")
+        self.assert_bundled_images(hero["image"]["asset"], [480, 800, 1200, 1600, 2048])
+        music = Page.objects.get(kind=PageKind.MUSIC)
+        content = self.client.get(f"/api/v2/pages/{music.public_id}/").json()
+        self.assert_bundled_images(content["feature"]["image"]["asset"], [480, 800, 1200, 1600, 2048])
+        self.assertEqual(len(content["releases"]), 3)
+        for release in content["releases"]:
+            self.assert_bundled_images(release["artwork"]["asset"], [480, 700])
+
     def test_migrations_initialize_every_public_aggregate_without_upload_storage(self):
         for kind in seed.LEGACY_SKILLS:
             paragraph = PageCopy.objects.get(page__kind=kind, key="intro-body")
