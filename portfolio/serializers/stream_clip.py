@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from portfolio.models import ContentEntry
-from portfolio.serializers.collection_revision import CollectionRecordSerializer, CollectionUpdateSerializer
+from portfolio.serializers.revisions import CollectionRecordSerializer, RevisionedUpdateSerializer
 from portfolio.serializers.input import LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
 from portfolio.serializers.link import expand_link_input, link_value
 
@@ -27,7 +27,7 @@ class StreamClipInputSerializer(StrictInputSerializer):
         return expand_link_input(data, "action")
 
 
-class StreamClipPatchSerializer(CollectionUpdateSerializer, StreamClipInputSerializer):
+class StreamClipPatchSerializer(RevisionedUpdateSerializer, StreamClipInputSerializer):
     snapshot_serializer = StreamClipSerializer
 
 

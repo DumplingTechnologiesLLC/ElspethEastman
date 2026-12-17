@@ -22,6 +22,7 @@ export class BrowserHttp implements Http {
     try {
       this.csrfBootstrap ??= this.fetcher('/api/v2/session/', {
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(15_000),
       });
       await this.csrfBootstrap;
       return cookie(this.cookies(), 'csrftoken');
@@ -39,10 +40,7 @@ export class BrowserHttp implements Http {
   ): Promise<Reply<T | null>> {
     try {
       const token = authenticated ? this.tokens.read() : null;
-      const csrf =
-        method === 'GET'
-          ? cookie(this.cookies(), 'csrftoken')
-          : await this.csrfToken();
+      const csrf = method === 'GET' ? null : await this.csrfToken();
       const multipart = body instanceof FormData;
       const conditions: Record<string, string> = {};
       if (condition !== undefined) {
@@ -65,6 +63,7 @@ export class BrowserHttp implements Http {
           : {
               method,
               cache: 'no-cache',
+              signal: AbortSignal.timeout(multipart ? 60_000 : 15_000),
               headers,
               ...(authenticated ? { credentials: 'same-origin' as const } : {}),
               ...(body !== undefined

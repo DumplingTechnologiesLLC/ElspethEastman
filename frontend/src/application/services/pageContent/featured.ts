@@ -10,9 +10,9 @@ import type {
   StreamingContent,
   VoiceoverContent,
 } from '../../../domain/models/PageContent';
-import { withoutRecord } from './shared';
+import { upsertRecord, withoutRecord } from './shared';
 
-function isFeaturedPage(
+export function isFeaturedPage(
   content: PageContent,
 ): content is VoiceoverContent | StreamingContent | PressContent {
   return (
@@ -20,6 +20,33 @@ function isFeaturedPage(
     content.kind === PageKind.Streaming ||
     content.kind === PageKind.Press
   );
+}
+
+export function withEntry(
+  content: PageContent,
+  entry: ContentEntry,
+): PageContent | null {
+  if (
+    !isFeaturedPage(content) ||
+    entry.pageId !== content.page.id ||
+    (entry.isFeatured && entry.image === null)
+  )
+    return content;
+  const rows =
+    content.kind === PageKind.Voiceover ? content.roles : content.entries;
+  const updated = upsertRecord(rows, entry);
+  if (updated === null) return null;
+  const next =
+    content.kind === PageKind.Voiceover
+      ? { ...content, roles: updated }
+      : { ...content, entries: updated };
+  if (entry.isFeatured)
+    return withFeaturedItem(next, {
+      pageId: content.page.id,
+      itemId: entry.id,
+    });
+  // The entry response tells us it was demoted, but omits the new selection.
+  return next.feature.itemId === entry.id ? null : next;
 }
 
 export function withFeaturedItem(

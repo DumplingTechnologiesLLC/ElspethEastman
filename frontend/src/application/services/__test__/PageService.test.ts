@@ -1,7 +1,8 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { aHomeDTO, aVoiceoverDTO } from '../../../../../test/contentFixtures';
 import { fakeNotifications } from '../../../../../test/fakes';
-import type { ContentRepository } from '../../../domain/ports/ContentRepository';
+import { mockContentRepository } from '../../../../../test/mockContentRepository';
+import { mockServices } from '../../../../../test/mockServices';
 import type { ContentResult } from '../../../domain/models/ContentResult';
 import type { PageContent } from '../../../domain/models/PageContent';
 import { toPageContent } from '../../mappers/contentAggregate';
@@ -14,19 +15,21 @@ const tick = async () => {
   await Promise.resolve();
 };
 function fixture() {
-  const repository = {
-    page: vi
-      .fn<ContentRepository['page']>()
-      .mockResolvedValue({ ok: true, value: home }),
-  };
+  const repository = mockContentRepository();
+  repository.page.mockResolvedValue({ ok: true, value: home });
+  const { site, session } = mockServices();
   const alerts = fakeNotifications();
   return {
     repository,
+    session,
+    site,
     alerts,
     service: new PageService(
       '00000000-0000-4000-8000-000000000001',
       repository,
       alerts,
+      site,
+      session,
     ),
   };
 }
@@ -189,12 +192,72 @@ it('keeps page identity and caches isolated between page services', async () => 
     content: null,
   });
   await service.load();
+  const otherRepository = mockContentRepository();
+  otherRepository.page.mockResolvedValue({ ok: true, value: voiceover });
+  const { site, session } = mockServices();
   const other = new PageService(
     '00000000-0000-4000-8000-000000000002',
-    { page: vi.fn().mockResolvedValue({ ok: true, value: voiceover }) },
+    otherRepository,
     fakeNotifications(),
+    site,
+    session,
   );
   await other.load();
   expect(service.getSnapshot().content).toBe(home);
   expect(other.getSnapshot().content).toBe(voiceover);
+});
+
+it('allows a forbidden public page read to retry without clearing the session', async () => {
+  const { service, repository, session, alerts } = fixture();
+  const error = { status: 403, detail: 'Forbidden', fields: {} };
+  repository.page.mockResolvedValueOnce({ ok: false, error });
+  await Promise.all([service.load(), service.load()]);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(session.expire).not.toHaveBeenCalled();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    error,
+    content: null,
+  });
+  expect(alerts.show).toHaveBeenCalledOnce();
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    error: null,
+    content: home,
+  });
+});
+
+it('keeps a late public response out of both the editor and the shared cache', async () => {
+  const { service, repository, site } = fixture();
+  let release!: () => void;
+  repository.page.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ ok: true, value: home });
+      }),
+  );
+  const latest = toPageContent(aHomeDTO({ images: [] }));
+  repository.page.mockResolvedValueOnce({ ok: true, value: latest });
+  const leavePublic = service.start();
+  leavePublic();
+  const leaveEditor = service.start(true);
+  await tick();
+  expect(service.getSnapshot().content).toBe(latest);
+  release();
+  await tick();
+  leaveEditor();
+  const stop = service.start();
+  expect(service.getSnapshot().content).toBe(latest);
+  expect(repository.page).toHaveBeenCalledTimes(2);
+  expect(site.updatePage).toHaveBeenCalledExactlyOnceWith(latest.page);
+  stop();
+});
+
+it('pauses CMS writes while validation is unavailable', async () => {
+  const { session, repository, service } = fixture();
+  await service.load();
+  session.publish({ ...session.getSnapshot(), verification: 'unavailable' });
+  expect((await service.metadata({})).ok).toBe(false);
+  expect(repository.metadata).not.toHaveBeenCalled();
 });
