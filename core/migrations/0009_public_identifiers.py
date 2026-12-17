@@ -2,6 +2,8 @@
 import uuid
 from django.db import migrations, models
 
+from core.db_defaults import RandomPublicID
+
 MODELS = ('Contact', 'Experience', 'FooterStat', 'Affiliations', 'Project', 'Skills')
 
 
@@ -19,5 +21,12 @@ class Migration(migrations.Migration):
     operations = [
         *[migrations.AddField(model_name=name.lower(), name="public_id", field=models.UUIDField(null=True, editable=False)) for name in MODELS],
         migrations.RunPython(assign_public_ids, migrations.RunPython.noop),
-        *[migrations.AlterField(model_name=name.lower(), name="public_id", field=models.UUIDField(default=uuid.uuid4, unique=True, editable=False)) for name in MODELS],
+        *[
+            migrations.AlterField(
+                model_name=name.lower(),
+                name="public_id",
+                field=models.UUIDField(default=uuid.uuid4, db_default=RandomPublicID(), unique=True, editable=False),
+            )
+            for name in MODELS
+        ],
     ]

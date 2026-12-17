@@ -107,6 +107,16 @@ export class SessionService extends Store<SessionState> implements Session {
       true,
     );
     this.patch({ submitting: false, errors: {} });
+    if (reply.status === 429 || reply.status === 503) {
+      this.notifications.show({
+        title: 'Sign-in unavailable',
+        content:
+          reply.data?.detail ??
+          'Please wait a few minutes before trying to sign in again.',
+        flavor: 'error',
+      });
+      return;
+    }
     const alert = getRequestAlert(reply.status);
     if (alert) {
       this.notifications.show(alert);
