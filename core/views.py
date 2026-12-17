@@ -54,6 +54,16 @@ def send_contact_email(contact):
     contact.save()
 
 
+SMOKE_HEADER = "X-Elspeth-Smoke-Contact"
+
+
+def smoke_contact_target():
+    if (settings.DEPLOYMENT_ENV in ("review", "staging")
+            and settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend"):
+        return f"{settings.DEPLOYMENT_ENV}-console"
+    return None
+
+
 class ContactViewSet(
         mixins.CreateModelMixin,
         mixins.ListModelMixin,
@@ -63,7 +73,19 @@ class ContactViewSet(
     authentication_classes = []
     MAX_BODY_BYTES = 64 * 1024
 
+    def options(self, request, *args, **kwargs):
+        response = super().options(request, *args, **kwargs)
+        target = smoke_contact_target()
+        if target:
+            response[SMOKE_HEADER] = target
+        response["Cache-Control"] = "no-store"
+        return response
+
     def create(self, request, *args, **kwargs):
+        # Recheck on the worker handling the write, even after a successful preflight.
+        target = request.headers.get(SMOKE_HEADER)
+        if target is not None and target != smoke_contact_target():
+            return Response({"detail": "Smoke contact disabled."}, status=status.HTTP_403_FORBIDDEN)
         try:
             body_size = int(request.META.get('CONTENT_LENGTH') or 0)
         except ValueError:
