@@ -24,6 +24,18 @@ it('uses public GET requests and normalizes failed responses', async () => {
     // oxlint-disable-next-line no-await-in-loop -- Consume the queued responses in order.
     expect(await service.request('/api')).toEqual({ status: null, data: null });
 });
+it('omits authorization when a protected request has no stored token', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  const http = new BrowserHttp(
+    fetcher,
+    () => 'csrftoken=csrf',
+    fixturePorts().tokens,
+  );
+  await http.request('/api/v2/session/', 'POST', undefined, true);
+  expect(fetcher.mock.calls[0]![1]?.headers).not.toHaveProperty(
+    'Authorization',
+  );
+});
 it('sends csrf, credentials and token only when requested', async () => {
   const ports = fixturePorts();
   ports.tokens.write('abc');
