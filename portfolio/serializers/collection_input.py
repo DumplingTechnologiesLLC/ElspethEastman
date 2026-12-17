@@ -1,12 +1,12 @@
 from rest_framework import serializers
 
-from portfolio.serializers.collection_revision import CollectionUpdateSerializer
+from portfolio.serializers.revisions import RevisionedUpdateSerializer
 from portfolio.serializers.eyebrow import EyebrowSerializer
 from portfolio.serializers.input import PageScopeSerializer
 from portfolio.serializers.trivia import TriviaSerializer
 
 
-class EyebrowPatchSerializer(CollectionUpdateSerializer):
+class EyebrowPatchSerializer(RevisionedUpdateSerializer):
     snapshot_serializer = EyebrowSerializer
     label = serializers.CharField(max_length=200, required=False)
 

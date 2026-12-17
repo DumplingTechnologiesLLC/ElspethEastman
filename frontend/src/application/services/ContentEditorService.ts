@@ -1,13 +1,21 @@
 import type { ContentEditorController } from '../../domain/ports/ContentEditorController';
-import type { ContentEditorState } from '../../domain/models/ContentEditor';
-import { EditorFieldKey as Key } from '../../domain/models/ContentEditor';
+import type {
+  ContentDraft,
+  ContentEditorState,
+} from '../../domain/models/ContentEditor';
+import {
+  EditorFieldKey as Key,
+  isImageDescription,
+} from '../../domain/models/ContentEditor';
+import type { PendingEdit } from '../../domain/ports/Navigation';
 import type { MediaController } from '../../domain/ports/MediaController';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
 import { rejectContent } from '../../domain/models/ContentResult';
 import type { ContentResult } from '../../domain/models/ContentResult';
 import type { MediaAsset } from '../../domain/models/MediaAsset';
+import type { IdentifierSource } from '../../domain/ports/IdentifierSource';
 import type { EditorPlan } from './editing/EditorPlan';
-import { validateDraft, value } from './editing/draft';
+import { discardSelection, validateDraft, value } from './editing/draft';
 import { Store } from './Store';
 
 const closed: ContentEditorState = {
@@ -26,14 +34,36 @@ export class ContentEditorService
   private nextDetail = 1;
   private plan: EditorPlan | null = null;
   private version = 0;
+  // A lost response leaves the draft open. Retry the same operation until it
+  // succeeds or the editor opens a new draft.
+  private createKey: string | undefined;
+  private lastUpload: { identity: string; idempotencyKey: string } | undefined;
   constructor(
     private planFor: (
       target: Parameters<ContentEditorController['open']>[0],
     ) => EditorPlan | null,
-    private media: Pick<MediaController, 'upload'>,
+    private media: Pick<MediaController, 'upload' | 'validateFile'>,
     private alerts: UIAlerts,
+    private identifiers: IdentifierSource,
   ) {
     super(closed);
+  }
+  get pendingEdit(): PendingEdit {
+    const { saving, draft } = this.getSnapshot();
+    if (saving) return 'saving';
+    if (draft === null) return null;
+    const original = this.plan!.draft;
+    if (
+      draft.image?.pending ||
+      draft.image?.asset !== original.image?.asset ||
+      draft.fields.some(
+        (field, index) => field.value !== original.fields[index]!.value,
+      ) ||
+      (draft.rows !== original.rows &&
+        JSON.stringify(draft.rows) !== JSON.stringify(original.rows))
+    )
+      return 'dirty';
+    return null;
   }
   open: ContentEditorController['open'] = (target) => {
     if (this.getSnapshot().saving) return;
@@ -50,6 +80,8 @@ export class ContentEditorService
     this.nextDetail = 1;
     this.version++;
     this.plan = plan;
+    this.createKey = undefined;
+    this.lastUpload = undefined;
     this.patch({ ...closed, draft: plan.draft });
   };
   cancel: ContentEditorController['cancel'] = (reason = 'dismiss') => {
@@ -59,13 +91,14 @@ export class ContentEditorService
   private close() {
     this.version++;
     this.plan = null;
+    this.lastUpload = undefined;
     this.patch(closed);
   }
   change: ContentEditorController['change'] = (key, next) => {
-    const { draft, saving, uploading, attributionLocked } = this.getSnapshot();
+    const { draft, saving, attributionLocked } = this.getSnapshot();
     if (draft === null || saving) return;
     const attribution = key === Key.Credit || key === Key.SourceUrl;
-    if (attribution && (uploading || attributionLocked)) return;
+    if (attribution && attributionLocked) return;
     this.patch({
       draft: {
         ...draft,
@@ -136,58 +169,143 @@ export class ContentEditorService
   removeImage = () => {
     const { draft, saving, uploading } = this.getSnapshot();
     if (draft?.image == null || saving || uploading) return;
+    this.lastUpload = undefined;
     this.patch({
-      draft: { ...draft, image: { ...draft.image, asset: null } },
+      draft: {
+        ...draft,
+        fields: draft.fields.map((item) =>
+          item.key === Key.Credit ||
+          item.key === Key.SourceUrl ||
+          isImageDescription(item.key)
+            ? { ...item, value: '' }
+            : item,
+        ),
+        image: { required: draft.image.required, asset: null },
+      },
       attributionLocked: false,
       error: null,
     });
   };
-  upload: ContentEditorController['upload'] = async (file) => {
-    const { draft, saving, uploading } = this.getSnapshot();
-    if (draft?.image == null || saving || uploading) return;
-    const version = this.version;
-    this.patch({ uploading: true, error: null });
+  moveRow: ContentEditorController['moveRow'] = (key, direction) => {
+    const { draft, saving } = this.getSnapshot();
+    if (draft?.rows == null || saving) return;
+    const from = draft.rows.items.findIndex((item) => item.key === key);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= draft.rows.items.length) return;
+    const items = [...draft.rows.items];
+    [items[from], items[to]] = [items[to]!, items[from]!];
+    this.patch({
+      draft: { ...draft, rows: { ...draft.rows, items } },
+      error: null,
+    });
+  };
+  selectImage: ContentEditorController['selectImage'] = (file) => {
+    const { draft, saving, attributionLocked } = this.getSnapshot();
+    if (draft?.image == null || saving || attributionLocked) return;
+    const invalid = this.media.validateFile(file);
+    if (invalid) {
+      this.patch({ draft: discardSelection(draft), error: invalid.error });
+      return;
+    }
+    const { asset, pending } = draft.image;
+    this.patch({
+      draft: {
+        ...draft,
+        fields: draft.fields.map((item) => {
+          if ((asset || pending) && isImageDescription(item.key))
+            return { ...item, value: '' };
+          if (
+            pending &&
+            (item.key === Key.Credit || item.key === Key.SourceUrl)
+          )
+            return { ...item, value: '' };
+          return item;
+        }),
+        image: {
+          ...draft.image,
+          pending: {
+            file,
+            previousAlt: pending?.previousAlt ?? value(draft, Key.AltText),
+            previousCaption:
+              pending?.previousCaption ?? value(draft, Key.Caption),
+          },
+        },
+      },
+      error: null,
+    });
+  };
+  private async upload(draft: ContentDraft, file: File, version: number) {
+    this.patch({ uploading: true });
     let result: ContentResult<MediaAsset>;
     try {
-      result = await this.media.upload({
+      const input = {
         file,
+        ...(this.plan!.responsiveImage ? { responsive: true } : {}),
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
+      };
+      result = await this.media.upload(input, (digest) => {
+        if (version !== this.version) return null;
+        // Match retries by content and attribution, even if the original
+        // file moved and the editor selected another copy.
+        const identity = JSON.stringify([
+          digest,
+          file.type,
+          input.credit,
+          input.sourceUrl,
+        ]);
+        if (this.lastUpload?.identity !== identity)
+          this.lastUpload = {
+            identity,
+            idempotencyKey: this.identifiers.next(),
+          };
+        return this.lastUpload.idempotencyKey;
       });
     } catch {
       result = rejectContent('Could not upload this image. Please try again.');
     }
-    if (version !== this.version) return;
-    const current = this.getSnapshot().draft!;
-    this.patch(
-      result.ok
-        ? {
-            uploading: false,
-            attributionLocked: true,
-            draft: {
-              ...current,
-              fields: current.fields.map((item) => {
-                if (item.key === Key.Credit)
-                  return { ...item, value: result.value.credit };
-                if (item.key === Key.SourceUrl)
-                  return { ...item, value: result.value.sourceUrl };
-                return item;
-              }),
-              image: { ...current.image!, asset: result.value },
-            },
-          }
-        : { uploading: false, error: result.error },
-    );
-  };
+    return result;
+  }
   save = async () => {
-    const { draft, saving, uploading, attributionLocked } = this.getSnapshot();
-    if (draft === null || saving || uploading) return;
+    const { draft, saving, confirmingDelete, attributionLocked } =
+      this.getSnapshot();
+    if (draft === null || saving || confirmingDelete) return;
     const error = validateDraft(draft, attributionLocked);
     if (error !== null) {
       this.patch({ error });
       return;
     }
-    await this.commit(() => this.plan!.save(draft));
+    const version = this.version;
+    await this.commit(async () => {
+      let ready = draft;
+      const image = draft.image;
+      if (image?.pending) {
+        const { file } = image.pending;
+        const result = await this.upload(draft, file, version);
+        if (version !== this.version) return result;
+        if (!result.ok) {
+          if (result.error.fields.file)
+            this.patch({ draft: discardSelection(draft) });
+          return result;
+        }
+        this.lastUpload = undefined;
+        ready = {
+          ...draft,
+          image: { required: image.required, asset: result.value },
+          fields: draft.fields.map((item) => {
+            if (item.key === Key.Credit)
+              return { ...item, value: result.value.credit };
+            if (item.key === Key.SourceUrl)
+              return { ...item, value: result.value.sourceUrl };
+            return item;
+          }),
+        };
+        // A failed association must retry this asset, never upload it again.
+        this.patch({ draft: ready, uploading: false, attributionLocked: true });
+      }
+      this.createKey ??= this.identifiers.next();
+      return this.plan!.save(ready, { idempotencyKey: this.createKey });
+    });
   };
   confirmDelete = (confirm: boolean) => {
     const { draft, saving, uploading } = this.getSnapshot();
@@ -212,6 +330,6 @@ export class ContentEditorService
     }
     if (version !== this.version) return;
     if (result.ok) this.close();
-    else this.patch({ saving: false, error: result.error });
+    else this.patch({ saving: false, uploading: false, error: result.error });
   }
 }
