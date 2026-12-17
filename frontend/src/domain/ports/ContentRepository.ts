@@ -4,6 +4,7 @@ import type {
   ContentEntry,
   ContentEntryInput,
   FeaturedItem,
+  FeaturedItemInput,
 } from '../models/ContentEntry';
 import type { ContentResult } from '../models/ContentResult';
 import type { CurrentItem, CurrentItemInput } from '../models/CurrentItem';
@@ -16,6 +17,7 @@ import type {
   Page,
   PageId,
   PageMetadataInput,
+  RecordChanges,
   PageScope,
 } from '../models/Page';
 import type {
@@ -36,12 +38,9 @@ export interface OwnedCollectionRepository<TRecord, TInput extends PageScope> {
   create: (input: TInput & CreateIntent) => Promise<ContentResult<TRecord>>;
   update: (
     id: string,
-    changes: Partial<Omit<TInput, 'pageId'>>,
+    changes: RecordChanges<TInput>,
   ) => Promise<ContentResult<TRecord>>;
-  remove: (
-    id: string,
-    expectedRevision?: string,
-  ) => Promise<ContentResult<void>>;
+  remove: (original: TRecord) => Promise<ContentResult<void>>;
 }
 
 export interface ContentRepository {
@@ -58,7 +57,7 @@ export interface ContentRepository {
     update: (input: CopyChanges) => Promise<ContentResult<PageCopy>>;
     remove: (
       scope: KeyedPageScope,
-      expectedRevision?: string,
+      expectedRevision: string,
     ) => Promise<ContentResult<void>>;
   };
   image: (input: PageImageInput) => Promise<ContentResult<PageImage>>;
@@ -74,6 +73,6 @@ export interface ContentRepository {
   reorder: (
     input: CollectionOrderInput,
   ) => Promise<ContentResult<CollectionOrder>>;
-  feature: (input: FeaturedItem) => Promise<ContentResult<FeaturedItem>>;
+  feature: (input: FeaturedItemInput) => Promise<ContentResult<FeaturedItem>>;
   upload: (input: MediaUploadInput) => Promise<ContentResult<MediaAsset>>;
 }

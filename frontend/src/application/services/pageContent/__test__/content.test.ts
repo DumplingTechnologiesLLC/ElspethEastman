@@ -30,7 +30,7 @@ import {
   withoutEntry,
   withPractice,
 } from '../featured';
-import { orderCollection, withCollectionOrder } from '../order';
+import { collectionIds, orderCollection, withCollectionOrder } from '../order';
 import {
   upsertRecord,
   withCopy,
@@ -56,6 +56,83 @@ const music = toPageContent(aMusicDTO());
 const stream = toPageContent(aStreamingDTO());
 const press = toPageContent(aPressDTO());
 const bio = toPageContent(aBioDTO());
+it('reads complete reorder membership only for supported collections and copy sections', () => {
+  for (const [content, collection, expected] of [
+    [voice, PageCollection.Eyebrows, ['00000000-0000-4000-8000-000000000064']],
+    [voice, PageCollection.Trivia, ['00000000-0000-4000-8000-000000000065']],
+    [
+      voice,
+      PageCollection.ContentEntries,
+      [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-00000000002a',
+      ],
+    ],
+    [music, PageCollection.Releases, ['00000000-0000-4000-8000-000000000032']],
+    [
+      stream,
+      PageCollection.StreamClips,
+      ['00000000-0000-4000-8000-00000000003c'],
+    ],
+    [
+      press,
+      PageCollection.Appearances,
+      ['00000000-0000-4000-8000-000000000046'],
+    ],
+    [bio, PageCollection.BioChapters, ['00000000-0000-4000-8000-000000000050']],
+    [
+      bio,
+      PageCollection.CurrentItems,
+      ['00000000-0000-4000-8000-00000000005a'],
+    ],
+  ] as const)
+    expect(collectionIds(content, { collection, section: null })).toEqual(
+      expected,
+    );
+  expect(
+    collectionIds(home, { collection: PageCollection.Trivia, section: null }),
+  ).toBeNull();
+  expect(
+    collectionIds(home, { collection: PageCollection.Copy, section: null }),
+  ).toBeNull();
+  expect(
+    collectionIds(home, {
+      collection: PageCollection.Copy,
+      section: 'missing',
+    }),
+  ).toBeNull();
+  expect(
+    collectionIds(home, { collection: PageCollection.Copy, section: 'intro' }),
+  ).toEqual(['00000000-0000-4000-8000-00000000001e']);
+  expect(
+    collectionIds(home, { collection: PageCollection.Copy, section: 'intro' }),
+  ).toEqual(
+    home.copy.filter((row) => row.section === 'intro').map((row) => row.id),
+  );
+  expect(
+    collectionIds(voice, {
+      collection: PageCollection.Eyebrows,
+      section: 'intro',
+    }),
+  ).toBeNull();
+  const otherCopy = {
+    ...home,
+    copy: [
+      ...home.copy,
+      {
+        ...home.copy[0]!,
+        id: '00000000-0000-4000-8000-000000000020',
+        section: 'other',
+      },
+    ],
+  };
+  expect(
+    collectionIds(otherCopy, {
+      collection: PageCollection.Copy,
+      section: 'intro',
+    }),
+  ).toEqual(['00000000-0000-4000-8000-00000000001e']);
+});
 
 it('reconciles an edited entry with its canonical hero flag and rejects invalid ownership', () => {
   const row = entryPolicy.rows(voice)![0]!;
@@ -105,25 +182,35 @@ it('preserves canonical membership order for opaque identity ties and keeps old 
   const third = '00000000-0000-4000-8000-000000000003';
   const pageId = '00000000-0000-4000-8000-000000000001';
   const rows = [
-    { id: first, pageId, sortOrder: 0, label: 'First' },
-    { id: second, pageId, sortOrder: 0, label: 'Second' },
+    { id: first, revision: first, pageId, sortOrder: 0, label: 'First' },
+    { id: second, revision: second, pageId, sortOrder: 0, label: 'Second' },
   ];
-  const updated = upsertRecord(rows, { ...rows[0]!, label: 'Canonical' });
+  const updated = upsertRecord(rows, { ...rows[0]!, label: 'Canonical' })!;
   expect(updated.map((row) => [row.id, row.label])).toEqual([
     [first, 'Canonical'],
     [second, 'Second'],
   ]);
   const added = upsertRecord(updated, {
     id: third,
+    revision: third,
     pageId,
     sortOrder: 0,
     label: 'Third',
-  });
+  })!;
   expect(added.map((row) => row.id)).toEqual([first, second, third]);
-  expect(
-    upsertRecord(added, { ...added[0]!, sortOrder: 2 }).map((row) => row.id),
-  ).toEqual([second, third, first]);
+  expect(upsertRecord(added, { ...added[0]!, sortOrder: 2 })).toBeNull();
   expect(rows[0]!.label).toBe('First');
+});
+
+it('invalidates the whole collection when a copy block or entry has moved in another tab', () => {
+  const block = home.copy[0]!;
+  expect(
+    withCopy(home, { ...block, sortOrder: block.sortOrder + 1 }),
+  ).toBeNull();
+  const role = entryPolicy.rows(voice)![0]!;
+  expect(
+    withEntry(voice, { ...role, sortOrder: role.sortOrder + 1 }),
+  ).toBeNull();
 });
 
 it('updates metadata and keyed content within the existing page identity', () => {
@@ -138,7 +225,7 @@ it('updates metadata and keyed content within the existing page identity', () =>
   ).toBe(home);
   expect(withMetadata(home, { ...home.page, kind: PageKind.Bio })).toBe(home);
   const block = { ...home.copy[0]!, value: 'Canonical text' };
-  expect(withCopy(home, block).copy[0]!.value).toBe('Canonical text');
+  expect(withCopy(home, block)!.copy[0]!.value).toBe('Canonical text');
   expect(
     withCopy(home, {
       ...block,
@@ -502,6 +589,6 @@ it('orders copy only within its section and leaves unrelated positions intact', 
       toPageCopy(
         aCopyDTO({ id: '00000000-0000-4000-8000-00000000001f', key: 'new' }),
       ),
-    ).copy,
+    )!.copy,
   ).toHaveLength(2);
 });

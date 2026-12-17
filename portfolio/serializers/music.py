@@ -1,10 +1,8 @@
-import hashlib
-import json
-
 from rest_framework import serializers
 
 from portfolio.models import MusicFeature, MusicRelease, PracticeFact
 from portfolio.serializers.page_image import ImageUseSerializer
+from portfolio.serializers.revisions import snapshot_revision
 
 
 class MusicActionSerializer(serializers.Serializer):
@@ -28,8 +26,7 @@ class MusicRecordSerializer(serializers.ModelSerializer):
         snapshot.pop("sort_order", None)
         image = data[self.image_field]
         snapshot[self.image_field] = {**image, "asset": image["asset"]["id"]}
-        encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
-        data["revision"] = hashlib.sha256(encoded).hexdigest()
+        data["revision"] = snapshot_revision(snapshot)
         return data
 
 

@@ -12,7 +12,7 @@ import type {
 } from '../../../domain/models/PageContent';
 import { upsertRecord, withoutRecord } from './shared';
 
-function isFeaturedPage(
+export function isFeaturedPage(
   content: PageContent,
 ): content is VoiceoverContent | StreamingContent | PressContent {
   return (
@@ -35,6 +35,7 @@ export function withEntry(
   const rows =
     content.kind === PageKind.Voiceover ? content.roles : content.entries;
   const updated = upsertRecord(rows, entry);
+  if (updated === null) return null;
   const next =
     content.kind === PageKind.Voiceover
       ? { ...content, roles: updated }

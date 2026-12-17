@@ -37,6 +37,6 @@ export function toOrderedPageRecord(
     id: dto.id,
     pageId: dto.page_id,
     sortOrder: dto.sort_order,
-    ...(dto.revision !== undefined && { revision: dto.revision }),
+    revision: dto.revision,
   };
 }

@@ -2,6 +2,7 @@ import type {
   Page,
   PageId,
   PageMetadataInput,
+  RecordChanges,
   PageScope,
 } from '../models/Page';
 import type { ContentResult } from '../models/ContentResult';
@@ -15,17 +16,23 @@ import type { StreamClip, StreamClipInput } from '../models/StreamClip';
 import type { Appearance, AppearanceInput } from '../models/Appearance';
 import type { BioChapter, BioChapterInput } from '../models/BioChapter';
 import type { CurrentItem, CurrentItemInput } from '../models/CurrentItem';
+import type { MusicFeature, MusicFeatureInput } from '../models/MusicFeature';
+import type { FeaturedItem } from '../models/ContentEntry';
+import type { CollectionMove, CollectionOrder } from '../models/PageCollection';
 import type { PageContentState } from '../models/PageContent';
+import type { CreateIntent } from './ContentRepository';
 import type { Readable } from './Readable';
 import type { Unsubscribe } from './Unsubscribe';
 
 export interface PageCollectionController<TRecord, TInput extends PageScope> {
-  create: (input: Omit<TInput, 'pageId'>) => Promise<ContentResult<TRecord>>;
+  create: (
+    input: Omit<TInput, 'pageId'> & CreateIntent,
+  ) => Promise<ContentResult<TRecord>>;
   update: (
     id: string,
-    changes: Partial<Omit<TInput, 'pageId'>>,
+    changes: RecordChanges<TInput>,
   ) => Promise<ContentResult<TRecord>>;
-  remove: (id: string) => Promise<ContentResult<void>>;
+  remove: (original: TRecord) => Promise<ContentResult<void>>;
 }
 
 export interface PageController extends Readable<PageContentState> {
@@ -35,12 +42,15 @@ export interface PageController extends Readable<PageContentState> {
   metadata: (input: PageMetadataInput) => Promise<ContentResult<Page>>;
   copy: {
     create: (
-      input: Omit<CopyInput, 'pageId'>,
+      input: Omit<CopyInput, 'pageId'> & CreateIntent,
     ) => Promise<ContentResult<PageCopy>>;
     update: (
       input: Omit<CopyChanges, 'pageId'>,
     ) => Promise<ContentResult<PageCopy>>;
-    remove: (key: string) => Promise<ContentResult<void>>;
+    remove: (
+      key: string,
+      expectedRevision: string,
+    ) => Promise<ContentResult<void>>;
   };
   image: (
     input: Omit<PageImageInput, 'pageId'>,
@@ -53,4 +63,12 @@ export interface PageController extends Readable<PageContentState> {
   appearances: PageCollectionController<Appearance, AppearanceInput>;
   chapters: PageCollectionController<BioChapter, BioChapterInput>;
   currentItems: PageCollectionController<CurrentItem, CurrentItemInput>;
+  practice: (
+    input: Omit<MusicFeatureInput, 'pageId'>,
+  ) => Promise<ContentResult<MusicFeature>>;
+  feature: (itemId: string | null) => Promise<ContentResult<FeaturedItem>>;
+  reorder: (
+    input: Omit<CollectionOrder, 'pageId'>,
+  ) => Promise<ContentResult<CollectionOrder>>;
+  move: (input: CollectionMove) => Promise<ContentResult<CollectionOrder>>;
 }
