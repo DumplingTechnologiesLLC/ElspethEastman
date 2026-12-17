@@ -61,11 +61,28 @@ class ContentConcurrencyTests(TransactionTestCase):
 
     def test_competing_page_renames_return_a_field_error_for_the_losing_claim(self):
         statuses = self.run_concurrently([
-            ("patch", f"/api/v2/pages/{self.voice.public_id}/", {"slug": "shared-route"}),
-            ("patch", f"/api/v2/pages/{self.press.public_id}/", {"slug": "shared-route"}),
+            ("patch", f"/api/v2/pages/{self.voice.public_id}/", {"slug": "shared-route", "expected_slug": self.voice.slug}),
+            ("patch", f"/api/v2/pages/{self.press.public_id}/", {"slug": "shared-route", "expected_slug": self.press.slug}),
         ])
         self.assertEqual(statuses, [200, 400])
         self.assertEqual(Page.objects.filter(slug="shared-route").count(), 1)
+
+    def test_page_settings_only_conflict_when_writers_change_the_same_field(self):
+        endpoint = f"/api/v2/pages/{self.voice.public_id}/"
+        for field in ("title", "slug"):
+            with self.subTest(field=field):
+                statuses = self.run_concurrently([
+                    ("patch", endpoint, {field: value, f"expected_{field}": getattr(self.voice, field)})
+                    for value in ("alpha", "beta")
+                ])
+                self.assertEqual(statuses, [200, 409])
+        self.voice.refresh_from_db()
+        self.assertEqual(self.run_concurrently([
+            ("patch", endpoint, {"title": "Characters", "expected_title": self.voice.title}),
+            ("patch", endpoint, {"slug": "roles", "expected_slug": self.voice.slug}),
+        ]), [200, 200])
+        self.voice.refresh_from_db()
+        self.assertEqual((self.voice.title, self.voice.slug), ("Characters", "roles"))
 
     def test_competing_promotions_finish_with_one_canonical_hero(self):
         asset = MediaAsset.objects.create(file="seed/image.png", width=10, height=10, mime_type="image/png")
@@ -104,7 +121,7 @@ class ContentConcurrencyTests(TransactionTestCase):
                                             alt_text="Stream", action_label="Watch", action_url="https://example.invalid/watch")
         statuses = self.run_concurrently([
             ("patch", "/api/v2/content/features/", {
-                "page_id": str(stream.public_id), "item_id": str(entry.public_id),
+                "page_id": str(stream.public_id), "item_id": str(entry.public_id), "expected_item_id": None,
                 "target_revision": ContentEntrySerializer(entry).data["revision"],
             }),
             ("patch", f"/api/v2/content/entries/{entry.public_id}/",

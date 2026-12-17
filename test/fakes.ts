@@ -1,3 +1,4 @@
+import type { IdentifierSource } from '../frontend/src/domain/ports/IdentifierSource';
 import { vi } from 'vitest';
 import { createServiceContainer } from '../frontend/src/composition/createServiceContainer';
 
@@ -30,6 +31,13 @@ const noop = () => {};
 export function fixturePorts() {
   let token: string | null = null;
   let revision = 0;
+  let identity = 0;
+  const identifiers: IdentifierSource = {
+    next: vi.fn(
+      () =>
+        `00000000-0000-4000-8000-${(++identity).toString(16).padStart(12, '0')}`,
+    ),
+  };
   let path = '/';
   let navigationListener = noop;
   let storageListener = noop;
@@ -51,6 +59,7 @@ export function fixturePorts() {
     }),
   };
   const navigation: Navigation = {
+    setPendingEdit: vi.fn(),
     location: () => path,
     go: vi.fn((value) => {
       path = value;
@@ -78,16 +87,22 @@ export function fixturePorts() {
       async () => ({ status: 200, data: { isAuthenticated: false } }) as never,
     ),
   };
-  const confirm = vi.fn(() => true);
   return {
     http,
+    identifiers,
     tokens,
     navigation,
     clock,
-    confirm,
     pending,
     storageChanged: () => storageListener(),
     services: () =>
-      createServiceContainer({ http, tokens, navigation, clock, confirm }),
+      createServiceContainer({
+        digestFile: (file) => file.text(),
+        http,
+        tokens,
+        identifiers,
+        navigation,
+        clock,
+      }),
   };
 }
