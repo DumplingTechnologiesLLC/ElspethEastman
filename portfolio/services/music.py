@@ -2,7 +2,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
-from portfolio.models import MediaAsset, MusicFeature, MusicRelease, PageKind, PracticeFact
+from portfolio.models import MediaAsset, MusicRelease, PageKind, PracticeFact
 from portfolio.services.ownership import append_position
 
 
@@ -27,10 +27,8 @@ def apply_music_values(record, data, image_field):
     return record
 
 
-def save_music_feature(page, data):
-    require_music_page(page)
+def save_music_feature(feature, data):
     with transaction.atomic():
-        feature = get_object_or_404(MusicFeature, page=page)
         values = dict(data)
         facts = values.pop("facts")
         apply_music_values(feature, values, "image")

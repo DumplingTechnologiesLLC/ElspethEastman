@@ -1,4 +1,4 @@
-import type { ContentResult } from '../models/ContentResult';
+import type { ContentRejection, ContentResult } from '../models/ContentResult';
 import type {
   MediaAsset,
   MediaUploadInput,
@@ -7,6 +7,7 @@ import type {
 import type { Readable } from './Readable';
 
 export interface MediaController extends Readable<MediaState> {
+  validateFile: (file: File) => ContentRejection | null;
   // Called only for a validated file. Return null if the draft closed during hashing.
   upload: (
     input: MediaUploadInput,

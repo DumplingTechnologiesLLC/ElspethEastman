@@ -4,6 +4,13 @@ from django.db import migrations, models
 COLLECTIONS = (("StreamClip", "stream_clips"), ("CurrentItem", "current_items"))
 
 
+def finish_collection_writes(schema_editor):
+    # PostgreSQL queues foreign key checks for copied/deleted rows. Complete
+    # them before ALTER TABLE in either direction, inside this atomic migration.
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
 def consolidate(apps, schema_editor):
     alias = schema_editor.connection.alias
     Entry = apps.get_model("portfolio", "ContentEntry")
@@ -16,6 +23,7 @@ def consolidate(apps, schema_editor):
             else:
                 values.update(description=row.description, action_label=row.link_label, action_url=row.link_url)
             Entry.objects.using(alias).create(collection=collection, **values)
+    finish_collection_writes(schema_editor)
 
 
 def restore(apps, schema_editor):
@@ -31,6 +39,7 @@ def restore(apps, schema_editor):
                 values.update(description=row.description, link_label=row.action_label, link_url=row.action_url)
             Target.objects.using(alias).create(**values)
         Entry.objects.using(alias).filter(collection=collection).delete()
+    finish_collection_writes(schema_editor)
 
 
 class Migration(migrations.Migration):
