@@ -70,11 +70,15 @@ it('binds navigation, token storage, confirmation and timers to its owning windo
   services.session.change('username', 'Editor');
   services.session.change('password', 'Password');
   await services.session.login();
-  vi.advanceTimersByTime(1000);
-  await Promise.resolve();
   expect(window.sessionStorage.getItem(tokenKey)).toBe('abc');
   services.session.navigate('/projects');
   expect(services.session.getSnapshot().path).toBe('/projects');
+  services.session.navigate('/projects?role=4#roles');
+  expect(services.session.getSnapshot().path).toBe('/projects?role=4#roles');
+  const historyLength = window.history.length;
+  services.session.replace('/projects?role=5#roles');
+  expect(window.history.length).toBe(historyLength);
+  expect(services.session.getSnapshot().path).toBe('/projects?role=5#roles');
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.dispatchEvent(new StorageEvent('storage'));
   await Promise.resolve();

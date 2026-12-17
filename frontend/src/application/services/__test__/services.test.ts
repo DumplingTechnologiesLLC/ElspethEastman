@@ -105,7 +105,7 @@ describe('notifications and API contracts', () => {
       expect((await service.request('/path')).status).toBe(
         [null, 500, 403].includes(status) ? null : status,
       );
-      await service.request('/api/contact-me/', 'POST', {});
+      await service.request('/api/v2/contact/', 'POST', {});
       await service.request('/x', 'PATCH', {});
       expect(http.request).toHaveBeenLastCalledWith('/x', 'PATCH', {}, true);
     },
@@ -154,7 +154,7 @@ describe('contact submission', () => {
     const pending = service.submit();
     expect(service.getSnapshot().submitting).toBe(true);
     await pending;
-    expect(api.request).toHaveBeenCalledWith('/api/contact-me/', 'POST', {
+    expect(api.request).toHaveBeenCalledWith('/api/v2/contact/', 'POST', {
       name: 'Visitor',
       email: 'visitor@example.invalid',
       message: 'Hello',
@@ -192,7 +192,7 @@ describe('contact submission', () => {
   });
 });
 describe('sessions', () => {
-  it('requires credentials, records form errors, delays successful login and logs out', async () => {
+  it('requires credentials, records form errors, completes successful login immediately and logs out', async () => {
     const ports = fixturePorts();
     const notifications = fakeNotifications();
     const service = new SessionService(
@@ -220,18 +220,25 @@ describe('sessions', () => {
       reply({ token: 'abc' }),
     );
     await service.login();
-    expect(ports.tokens.read()).toBeNull();
-    expect(ports.pending[0]!.milliseconds).toBe(1000);
-    vi.mocked(ports.http.request).mockResolvedValueOnce(
-      reply({ isAuthenticated: true }),
-    );
-    ports.pending[0]!.callback();
-    await tick();
     expect(ports.tokens.read()).toBe('abc');
-    expect(service.getSnapshot().authenticated).toBe(true);
+    expect(service.getSnapshot()).toMatchObject({
+      username: '',
+      password: '',
+      errors: {},
+      submitting: false,
+      authenticated: true,
+    });
+    service.change('username', 'Editor');
+    service.change('password', 'Password');
     vi.mocked(ports.http.request).mockResolvedValueOnce(reply({}));
     await service.logout();
     expect(ports.tokens.read()).toBeNull();
+    expect(service.getSnapshot()).toMatchObject({
+      username: '',
+      password: '',
+      errors: {},
+      authenticated: false,
+    });
     expect(ports.navigation.go).toHaveBeenCalledWith('/login');
   });
   it.each([400, 500])(
@@ -299,7 +306,7 @@ describe('sessions', () => {
     expect(service.getSnapshot().authenticated).toBe(false);
     expect(ports.tokens.read()).toBeNull();
     expect(ports.http.request).not.toHaveBeenCalledWith(
-      '/api/session/logout/',
+      '/api/v2/session/logout/',
       expect.anything(),
       expect.anything(),
       expect.anything(),
@@ -323,7 +330,7 @@ describe('sessions', () => {
     );
     const stop = service.start();
     await tick();
-    expect(ports.navigation.location()).toBe('/login');
+    expect(ports.navigation.location()).toBe('/login?returnTo=%2Fcms');
     stop();
   });
   it.each([200, null, 500])(
