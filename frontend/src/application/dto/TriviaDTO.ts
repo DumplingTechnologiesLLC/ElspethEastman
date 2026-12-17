@@ -5,6 +5,7 @@ export interface TriviaDTO extends OrderedPageRecordDTO {
   value: string;
 }
 export interface TriviaInputDTO extends PageScopeDTO {
+  revision?: string;
   label: string;
   value: string;
 }

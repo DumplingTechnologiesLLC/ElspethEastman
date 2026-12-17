@@ -1,5 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
-import type { ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 import type { EditableActions } from '../../application/viewModels/EditableActions';
 import editIcon from '../../assets/design/edit.svg';
 import deleteIcon from '../../assets/design/delete.svg';
@@ -15,6 +21,8 @@ const css = stylex.create({
     outlineOffset: 2,
     minWidth: 0,
   },
+  before: { boxShadow: `0 -3px 0 ${tokens.accent}` },
+  after: { boxShadow: `0 3px 0 ${tokens.accent}` },
   tools: {
     display: 'flex',
     alignItems: 'center',
@@ -60,6 +68,11 @@ const css = stylex.create({
     textTransform: 'uppercase',
   },
 });
+function dropSide(event: DragEvent<HTMLDivElement>) {
+  const { top, height } = event.currentTarget.getBoundingClientRect();
+  return event.clientY > top + height / 2 ? 'after' : 'before';
+}
+
 export function Editable({
   actions,
   label,
@@ -69,11 +82,35 @@ export function Editable({
   readonly label: string;
   readonly children: ReactNode;
 }) {
+  const [side, setSide] = useState<'before' | 'after' | null>(null);
+  const moveFocus = useRef<HTMLButtonElement | null>(null);
+  const busy = actions?.disabled;
+  useLayoutEffect(() => {
+    const button = moveFocus.current;
+    if (busy || !button?.isConnected) return;
+    moveFocus.current = null;
+    if (
+      document.activeElement !== document.body &&
+      document.activeElement !== button
+    )
+      return;
+    // The same direction becomes unavailable at the ends of the list.
+    const target = button.disabled
+      ? button.parentElement!.querySelector<HTMLButtonElement>(
+          'button:enabled',
+        )!
+      : button;
+    target.focus();
+  }, [busy]);
   if (actions === null) return children;
   const { order, disabled } = actions;
   return (
     <div
-      {...stylex.props(css.wrapper)}
+      {...stylex.props(
+        css.wrapper,
+        side === 'before' && css.before,
+        side === 'after' && css.after,
+      )}
       draggable={order !== null && !disabled}
       onDragStart={(event) => {
         if (order === null || disabled) return;
@@ -82,9 +119,15 @@ export function Editable({
         event.dataTransfer.effectAllowed = 'move';
       }}
       onDragOver={(event) => {
-        if (order !== null && !disabled) event.preventDefault();
+        if (order !== null && !disabled) {
+          event.preventDefault();
+          setSide(dropSide(event));
+        }
       }}
+      onDragLeave={() => setSide(null)}
+      onDragEnd={() => setSide(null)}
       onDrop={(event) => {
+        setSide(null);
         if (
           order === null ||
           disabled ||
@@ -93,7 +136,7 @@ export function Editable({
           return;
         event.preventDefault();
         const id = event.dataTransfer.getData('text/x-elspeth-id');
-        if (id !== '') order.before(id);
+        if (id !== '') order.drop(id, dropSide(event));
       }}
     >
       {children}
@@ -112,7 +155,10 @@ export function Editable({
               {...stylex.props(css.button)}
               aria-label={`Move ${label} up`}
               disabled={disabled || order.up === null}
-              onClick={order.up ?? undefined}
+              onClick={(event) => {
+                moveFocus.current = event.currentTarget;
+                order.up!();
+              }}
             >
               ↑
             </button>
@@ -121,7 +167,10 @@ export function Editable({
               {...stylex.props(css.button)}
               aria-label={`Move ${label} down`}
               disabled={disabled || order.down === null}
-              onClick={order.down ?? undefined}
+              onClick={(event) => {
+                moveFocus.current = event.currentTarget;
+                order.down!();
+              }}
             >
               ↓
             </button>

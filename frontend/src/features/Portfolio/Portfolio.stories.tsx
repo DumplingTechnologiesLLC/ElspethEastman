@@ -3,6 +3,7 @@ import { Portfolio } from './Portfolio.presentational';
 import { PageKind } from '../../domain/models/Page';
 const noop = () => {};
 export const portfolioView = {
+  path: '/',
   screen: 'page',
   editor: false,
   authenticated: false,

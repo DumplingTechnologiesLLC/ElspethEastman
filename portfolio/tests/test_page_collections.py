@@ -24,6 +24,9 @@ class PageCollectionTests(TestCase):
     def send(self, method, endpoint, data=None):
         return getattr(self.client, method)(endpoint, data=data, content_type="application/json", **self.headers)
 
+    def edit(self, endpoint, previous, changes):
+        return self.send("patch", endpoint, {"revision": previous.json()["revision"], **changes})
+
     def test_each_collection_has_owned_ordered_crud_with_canonical_partial_responses(self):
         for endpoint, collection, kind, model, fields, changes in self.cases:
             with self.subTest(collection=collection):
@@ -34,23 +37,70 @@ class PageCollectionTests(TestCase):
                 second = self.send("post", url, {"page_id": str(page.public_id), **fields})
                 self.assertEqual(second.json()["sort_order"], 1)
                 detail = f"{url}{first.json()['id']}/"
-                edited = self.send("patch", detail, changes)
+                edited = self.edit(detail, first, changes)
                 self.assertEqual(edited.status_code, 200, edited.content)
                 self.assertEqual(edited.json()["page_id"], str(page.public_id))
                 for field, value in changes.items():
                     self.assertEqual(edited.json()[field], value)
-                self.assertEqual(self.send("patch", detail, {}).json(), edited.json())
+                self.assertEqual(self.edit(detail, edited, {}).json(), edited.json())
                 for forbidden in ("page_id", "sort_order", "id"):
                     response = self.send("patch", detail, {forbidden: self.pages[PageKind.HOME].pk})
                     self.assertEqual(response.status_code, 400)
                     self.assertIn(forbidden, response.json()["fields"])
                 self.assertEqual(self.send("post", detail, fields).status_code, 405)
+                self.headers.pop("HTTP_IF_MATCH", None)
+                self.assertEqual(self.send("delete", detail).status_code, 428)
+                self.headers["HTTP_IF_MATCH"] = '"{}"'.format(first.json()["revision"])
+                self.assertEqual(self.send("delete", detail).status_code, 412)
+                self.headers["HTTP_IF_MATCH"] = '"{}"'.format(edited.json()["revision"])
                 deleted = self.send("delete", detail)
                 self.assertEqual(deleted.status_code, 204)
                 self.assertEqual(deleted.content, b"")
                 self.assertEqual(model.filter(page=page).count(), 1)
                 self.assertEqual(self.send("patch", detail, changes).status_code, 404)
                 self.assertEqual(self.send("delete", detail).status_code, 404)
+
+    def test_revision_is_required_only_for_edits_and_is_bound_to_the_row(self):
+        for endpoint, collection, kind, _, fields, changes in self.cases:
+            with self.subTest(collection=collection):
+                url = f"/api/v2/{endpoint}/"
+                payload = {"page_id": str(self.pages[kind].public_id), **fields}
+                first = self.send("post", url, payload).json()
+                second = self.send("post", url, payload).json()
+                detail = f"{url}{first['id']}/"
+                for response in (
+                    self.send("post", url, {**payload, "revision": first["revision"]}),
+                    self.send("patch", detail, changes),
+                    self.send("patch", detail, {**changes, "revision": ""}),
+                ):
+                    self.assertEqual(response.status_code, 400, response.content)
+                    self.assertIn("revision", response.json()["fields"])
+                self.assertEqual(self.send("patch", detail, {**changes, "revision": second["revision"]}).status_code, 409)
+
+    def test_stale_drafts_cannot_replace_newer_links_or_text(self):
+        updates = {
+            "stream_clips": {"action": {"label": "Play", "url": "https://example.invalid/new-clip"}},
+            "appearances": {"url": "https://example.invalid/new-event"},
+            "bio_chapters": {"body": "Updated biography"},
+            "current_items": {"description": "Updated description"},
+        }
+        for endpoint, collection, kind, _, fields, changes in self.cases:
+            with self.subTest(collection=collection):
+                page_id = str(self.pages[kind].public_id)
+                url = f"/api/v2/{endpoint}/"
+                original = self.send("post", url, {"page_id": page_id, **fields})
+                detail = f"{url}{original.json()['id']}/"
+                newer = self.edit(detail, original, updates[collection])
+                self.assertEqual(newer.status_code, 200, newer.content)
+                self.assertNotEqual(newer.json()["revision"], original.json()["revision"])
+                stale = self.edit(detail, original, {**fields, **changes})
+                self.assertEqual(stale.status_code, 409, stale.content)
+                self.assertIn("Copy your edits", stale.json()["detail"])
+                key = {"stream_clips": "clips", "bio_chapters": "chapters"}.get(collection, collection)
+                self.assertEqual(self.client.get(f"/api/v2/pages/{page_id}/").json()[key], [newer.json()])
+                refreshed = self.edit(detail, newer, changes)
+                self.assertEqual(refreshed.status_code, 200)
+                self.assertNotEqual(refreshed.json()["revision"], newer.json()["revision"])
 
     def test_kind_and_required_field_validation_prevents_writes_to_the_wrong_page(self):
         for endpoint, collection, kind, model, fields, _ in self.cases:
@@ -68,10 +118,11 @@ class PageCollectionTests(TestCase):
         response = self.send("post", "/api/v2/bio/current/", {"page_id": str(page.public_id), "eyebrow": "Music", "title": "Practice", "description": "Notes", "link": None})
         self.assertIsNone(response.json()["link"])
         endpoint = f"/api/v2/bio/current/{response.json()['id']}/"
-        response = self.send("patch", endpoint, {"link": {"label": "Listen", "url": "https://example.invalid/music"}})
+        response = self.edit(endpoint, response, {"link": {"label": "Listen", "url": "https://example.invalid/music"}})
         self.assertEqual(response.json()["link"], {"label": "Listen", "href": "https://example.invalid/music", "is_external": True})
-        self.assertEqual(self.send("patch", endpoint, {"title": "New title"}).json()["link"], response.json()["link"])
-        self.assertIsNone(self.send("patch", endpoint, {"link": None}).json()["link"])
+        renamed = self.edit(endpoint, response, {"title": "New title"})
+        self.assertEqual(renamed.json()["link"], response.json()["link"])
+        self.assertIsNone(self.edit(endpoint, renamed, {"link": None}).json()["link"])
         for data, field in (({"link": {"url": "https://example.invalid"}}, "link.label"),
                             ({"link": {"label": "Bad", "url": "javascript:alert(1)"}}, "link.url"),
                             ({"link_url": "https://example.invalid"}, "link_url")):
@@ -84,7 +135,7 @@ class PageCollectionTests(TestCase):
         response = self.send("post", "/api/v2/press/appearances/", {"page_id": str(page.public_id), "year": "2026", "title": "Panel", "format": "Panel", "url": "https://example.invalid/panel"})
         endpoint = f"/api/v2/press/appearances/{response.json()['id']}/"
         self.assertEqual(response.json()["url"], "https://example.invalid/panel")
-        self.assertIsNone(self.send("patch", endpoint, {"url": None}).json()["url"])
+        self.assertIsNone(self.edit(endpoint, response, {"url": None}).json()["url"])
         self.assertEqual(self.send("patch", endpoint, {"url": "ftp://example.invalid/panel"}).status_code, 400)
 
     def test_clips_have_their_own_actions_and_are_not_recent_stream_entries(self):
@@ -93,7 +144,7 @@ class PageCollectionTests(TestCase):
                                                              "action": {"label": "Play", "url": "https://example.invalid/clip"}})
         self.assertEqual(response.json()["action"], {"label": "Play", "href": "https://example.invalid/clip", "is_external": True})
         endpoint = f"/api/v2/streaming/clips/{response.json()['id']}/"
-        self.assertEqual(self.send("patch", endpoint, {"action": {"label": "Watch", "url": "https://example.invalid/watch"}}).json()["action"]["label"], "Watch")
+        self.assertEqual(self.edit(endpoint, response, {"action": {"label": "Watch", "url": "https://example.invalid/watch"}}).json()["action"]["label"], "Watch")
         self.assertEqual(self.send("patch", endpoint, {"action": None}).status_code, 400)
         self.assertEqual(self.send("patch", endpoint, {"is_featured": True}).status_code, 400)
         self.assertEqual(ContentEntry.objects.filter(page=page, collection="entries").count(), 0)
@@ -106,9 +157,11 @@ class PageCollectionTests(TestCase):
                 page = self.pages[kind]
                 first = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
                 second = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
-                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "ordered_ids": [second["id"], first["id"]]}
-                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), order)
+                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
+                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), {key: value for key, value in order.items() if key != "expected_ids"})
                 self.assertEqual([str(value) for value in model.filter(page=page).values_list("public_id", flat=True)], [second["id"], first["id"]])
+                after = self.send("patch", f"/api/v2/{endpoint}/{first['id']}/", {"revision": first["revision"]})
+                self.assertEqual(after.json(), {**first, "sort_order": 1})
                 self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**order, "page_id": str(self.pages[PageKind.HOME].public_id), "ordered_ids": []}).status_code, 400)
 
     def test_streaming_and_press_aggregates_keep_distinct_collections_and_avoid_extra_queries(self):
@@ -147,7 +200,7 @@ class PageCollectionTests(TestCase):
         entry = ContentEntry.objects.create(page=page, title="Recent stream", eyebrow="Game", description="Recent")
         clip = ContentEntry.objects.create(page=page, collection="stream_clips", title="Clip", eyebrow="Game")
         future = ContentEntry.objects.create(page=page, collection="future-highlights", title="Future", eyebrow="Game")
-        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None}
+        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None, "expected_ids": [str(clip.public_id)]}
         for ids in ([str(entry.public_id)], [str(clip.public_id), str(future.public_id)]):
             self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": ids}).status_code, 400)
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": [str(clip.public_id)]}).status_code, 200)
