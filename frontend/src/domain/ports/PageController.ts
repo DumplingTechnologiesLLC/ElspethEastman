@@ -19,31 +19,40 @@ import type { MusicFeature, MusicFeatureInput } from '../models/MusicFeature';
 import type { FeaturedItem } from '../models/ContentEntry';
 import type { CollectionOrder } from '../models/PageCollection';
 import type { PageContentState } from '../models/PageContent';
+import type { CreateIntent } from './ContentRepository';
 import type { Readable } from './Readable';
 import type { Unsubscribe } from './Unsubscribe';
 
 export interface PageCollectionController<TRecord, TInput extends PageScope> {
-  create: (input: Omit<TInput, 'pageId'>) => Promise<ContentResult<TRecord>>;
+  create: (
+    input: Omit<TInput, 'pageId'> & CreateIntent,
+  ) => Promise<ContentResult<TRecord>>;
   update: (
     id: string,
     changes: Partial<Omit<TInput, 'pageId'>>,
   ) => Promise<ContentResult<TRecord>>;
-  remove: (id: string) => Promise<ContentResult<void>>;
+  remove: (
+    id: string,
+    expectedRevision?: string,
+  ) => Promise<ContentResult<void>>;
 }
 
 export interface PageController extends Readable<PageContentState> {
   readonly pageId: PageId;
-  start: () => Unsubscribe;
+  start: (editor?: boolean) => Unsubscribe;
   load: () => Promise<void>;
   metadata: (input: PageMetadataInput) => Promise<ContentResult<Page>>;
   copy: {
     create: (
-      input: Omit<CopyInput, 'pageId'>,
+      input: Omit<CopyInput, 'pageId'> & CreateIntent,
     ) => Promise<ContentResult<PageCopy>>;
     update: (
       input: Omit<CopyChanges, 'pageId'>,
     ) => Promise<ContentResult<PageCopy>>;
-    remove: (key: string) => Promise<ContentResult<void>>;
+    remove: (
+      key: string,
+      expectedRevision?: string,
+    ) => Promise<ContentResult<void>>;
   };
   image: (
     input: Omit<PageImageInput, 'pageId'>,

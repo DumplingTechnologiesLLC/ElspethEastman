@@ -14,29 +14,48 @@ export class MediaService extends Store<MediaState> implements MediaController {
     private repository: Pick<ContentRepository, 'upload'>,
     private alerts: UIAlerts,
     private session: Pick<Session, 'getSnapshot' | 'expire' | 'revision'>,
+    private digestFile: (file: File) => Promise<string>,
+    private maxUploadBytes = 10 * 1024 * 1024,
   ) {
     super({ uploading: false });
   }
-  upload: MediaController['upload'] = async (input) => {
+  validateFile: MediaController['validateFile'] = (file) => {
+    if (file.size > this.maxUploadBytes)
+      return rejectContent(
+        'Choose an image no larger than ' +
+          this.maxUploadBytes.toLocaleString() +
+          ' bytes.',
+      );
+    if (!isSupportedImageMime(file.type) || file.size === 0)
+      return rejectContent('Choose a nonempty JPEG, PNG, or WebP image.');
+    return null;
+  };
+  upload: MediaController['upload'] = async (input, keyForDigest) => {
     if (this.getSnapshot().uploading)
       return rejectContent('An image upload is already in progress.');
-    if (!isSupportedImageMime(input.file.type) || input.file.size === 0) {
-      const result = rejectContent(
-        'Choose a nonempty JPEG, PNG, or WebP image.',
-      );
+    const invalid = this.validateFile(input.file);
+    if (invalid !== null) {
       reportContentFailure(
-        result.error,
+        invalid.error,
         this.alerts,
         this.session,
         this.session.getSnapshot().path,
         this.session.revision(),
       );
-      return result;
+      return invalid;
     }
     const returnTo = this.session.getSnapshot().path;
     this.patch({ uploading: true });
     const revision = this.session.revision();
     try {
+      if (keyForDigest) {
+        const digest = await this.digestFile(input.file);
+        if (revision !== this.session.revision())
+          return rejectContent('Your session changed. Please try again.');
+        const idempotencyKey = keyForDigest(digest);
+        if (idempotencyKey === null) return rejectContent('Upload cancelled.');
+        input = { ...input, idempotencyKey };
+      }
       const result = await this.repository.upload(input);
       if (!result.ok)
         reportContentFailure(

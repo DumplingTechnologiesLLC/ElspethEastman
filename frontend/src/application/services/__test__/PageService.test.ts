@@ -21,6 +21,7 @@ function fixture() {
   const alerts = fakeNotifications();
   return {
     repository,
+    session,
     alerts,
     service: new PageService(
       '00000000-0000-4000-8000-000000000001',
@@ -58,6 +59,53 @@ it('loads one aggregate and reuses it across subscribers without refetching', as
   expect(service.getSnapshot().status).toBe('ready');
   expect(repository.page).toHaveBeenCalledOnce();
   restart();
+});
+
+it('revalidates cached content on editor entry and shares the fresh result with public readers', async () => {
+  const { service, repository } = fixture();
+  const stopPublic = service.start();
+  await tick();
+  const latest = toPageContent(aHomeDTO({ images: [] }));
+  repository.page.mockResolvedValueOnce({ ok: true, value: latest });
+  const stopEditor = service.start(true);
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'loading',
+    content: null,
+  });
+  const stopSecond = service.start(true);
+  await tick();
+  expect(service.getSnapshot().content).toBe(latest);
+  stopSecond();
+  stopEditor();
+  stopPublic();
+  const back = service.start();
+  expect(service.getSnapshot().content).toBe(latest);
+  expect(repository.page).toHaveBeenCalledTimes(2);
+  back();
+});
+
+it('keeps stale fields out of a failed editor refresh, including on strict remount, until retry', async () => {
+  const { service, repository } = fixture();
+  await service.load();
+  repository.page.mockResolvedValueOnce({
+    ok: false,
+    error: { status: 503, detail: 'Unavailable', fields: {} },
+  });
+  const stop = service.start(true);
+  stop();
+  const leave = service.start(true);
+  await tick();
+  expect(repository.page).toHaveBeenCalledTimes(2);
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    content: null,
+  });
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    content: home,
+  });
+  leave();
 });
 
 it('shares an in-flight request across strict mount/cleanup/remount and ignores stale completion', async () => {
@@ -156,4 +204,25 @@ it('keeps page identity and caches isolated between page services', async () => 
   await other.load();
   expect(service.getSnapshot().content).toBe(home);
   expect(other.getSnapshot().content).toBe(voiceover);
+});
+
+it('allows a forbidden public page read to retry without clearing the session', async () => {
+  const { service, repository, session, alerts } = fixture();
+  const error = { status: 403, detail: 'Forbidden', fields: {} };
+  repository.page.mockResolvedValueOnce({ ok: false, error });
+  await Promise.all([service.load(), service.load()]);
+  expect(repository.page).toHaveBeenCalledOnce();
+  expect(session.expire).not.toHaveBeenCalled();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    error,
+    content: null,
+  });
+  expect(alerts.show).toHaveBeenCalledOnce();
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    error: null,
+    content: home,
+  });
 });

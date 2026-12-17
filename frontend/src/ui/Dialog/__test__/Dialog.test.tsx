@@ -17,7 +17,12 @@ it('opens a native modal, delegates dismissals, locks scrolling, and restores th
   expect(dialog).toHaveAttribute('open');
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent.click(screen.getByLabelText('Title'));
+  fireEvent(
+    screen.getByLabelText('Title'),
+    new Event('cancel', { bubbles: true }),
+  );
   expect(close).not.toHaveBeenCalled();
+  fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
@@ -43,4 +48,43 @@ it('contains focus restoration when the opener was removed or was not an HTML el
   fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
   second.unmount();
   svg.remove();
+});
+
+it('only dismisses after a primary click that starts and ends on the backdrop', () => {
+  const close = vi.fn();
+  render(
+    <Dialog {...meta.args} onClose={close}>
+      <textarea aria-label="Draft" />
+    </Dialog>,
+  );
+  const dialog = screen.getByRole('dialog');
+  const draft = screen.getByLabelText('Draft');
+  vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(20, 20, 300, 200),
+  );
+  const outside = { button: 0, clientX: 10, clientY: 40 };
+  const inside = { ...outside, clientX: 40 };
+  fireEvent.pointerDown(draft, inside);
+  fireEvent.click(dialog, outside);
+  fireEvent.pointerDown(dialog, outside);
+  fireEvent.click(dialog, inside);
+  fireEvent.pointerDown(dialog, inside);
+  fireEvent.click(dialog, outside);
+  fireEvent.pointerDown(dialog, outside);
+  fireEvent.pointerCancel(dialog);
+  fireEvent.click(dialog, outside);
+  fireEvent.pointerDown(dialog, { ...outside, button: 2 });
+  fireEvent.click(dialog, outside);
+  expect(close).not.toHaveBeenCalled();
+  for (const point of [
+    outside,
+    { ...inside, clientX: 320 },
+    { ...inside, clientY: 10 },
+    { ...inside, clientY: 220 },
+  ]) {
+    fireEvent.pointerDown(dialog, point);
+    fireEvent.click(dialog, point);
+    fireEvent.click(dialog, point);
+  }
+  expect(close).toHaveBeenCalledTimes(4);
 });
