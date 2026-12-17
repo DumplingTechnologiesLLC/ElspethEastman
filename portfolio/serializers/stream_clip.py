@@ -1,13 +1,12 @@
 from rest_framework import serializers
 
 from portfolio.models import ContentEntry
+from portfolio.serializers.collection_revision import CollectionRecordSerializer, CollectionUpdateSerializer
 from portfolio.serializers.input import LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
 from portfolio.serializers.link import expand_link_input, link_value
 
 
-class StreamClipSerializer(serializers.ModelSerializer):
-    id = serializers.UUIDField(source="public_id", read_only=True)
-    page_id = serializers.UUIDField(source="page.public_id", read_only=True)
+class StreamClipSerializer(CollectionRecordSerializer):
     action = serializers.SerializerMethodField()
 
     class Meta:
@@ -18,7 +17,7 @@ class StreamClipSerializer(serializers.ModelSerializer):
         return link_value(clip.action_label, clip.action_url)
 
 
-class StreamClipPatchSerializer(StrictInputSerializer):
+class StreamClipInputSerializer(StrictInputSerializer):
     eyebrow = serializers.CharField(max_length=300)
     title = serializers.CharField(max_length=300)
     category = serializers.CharField(max_length=200)
@@ -28,5 +27,9 @@ class StreamClipPatchSerializer(StrictInputSerializer):
         return expand_link_input(data, "action")
 
 
-class StreamClipCreateSerializer(StreamClipPatchSerializer, PageScopeSerializer):
+class StreamClipPatchSerializer(CollectionUpdateSerializer, StreamClipInputSerializer):
+    snapshot_serializer = StreamClipSerializer
+
+
+class StreamClipCreateSerializer(StreamClipInputSerializer, PageScopeSerializer):
     pass

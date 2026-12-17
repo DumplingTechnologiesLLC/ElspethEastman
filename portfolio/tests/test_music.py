@@ -17,13 +17,17 @@ class MusicContentTests(TestCase):
         self.fact = PracticeFact.objects.create(feature=self.feature, label="Current study", value="Etude", sort_order=0)
         token = Token.objects.create(user=get_user_model().objects.create_user("music-editor"))
         self.headers = {"HTTP_AUTHORIZATION": f"Token {token.key}"}
-        self.feature_input = {"page_id": str(self.music.public_id), "eyebrow": "In progress", "title": "Cello practice", "description": "New notes",
+        self.feature_input = {"page_id": str(self.music.public_id), "revision": self.read_music()["feature"]["revision"],
+                              "eyebrow": "In progress", "title": "Cello practice", "description": "New notes",
                               "image": {"asset_id": str(self.asset.public_id), "alt_text": "Elspeth with a cello", "caption": "Practice"},
                               "facts": [{"label": "Current study", "value": "New study"}, {"label": "Focus", "value": "Bowing"}],
                               "action": {"label": "Watch progress", "url": "https://example.invalid/progress"}}
         self.release_input = {"page_id": str(self.music.public_id), "year": "2014", "format": "Album", "title": "Original music",
                               "description": "A collection of songs", "artwork": self.feature_input["image"], "artwork_title": "Original music",
                               "action": {"label": "Listen", "url": "https://example.invalid/album"}}
+
+    def read_music(self):
+        return self.client.get(f"/api/v2/pages/{self.music.public_id}/").json()
 
     def send(self, method, endpoint, data=None):
         return getattr(self.client, method)(endpoint, data=data, content_type="application/json", **self.headers)
@@ -41,8 +45,45 @@ class MusicContentTests(TestCase):
         self.assertEqual(response.json()["action"], {"label": "Watch progress", "href": "https://example.invalid/progress", "is_external": True})
         self.assertEqual(MusicFeature.objects.get(page=self.music).pk, self.feature.pk)
         self.assertEqual(MusicFeature.objects.count(), 1)
-        empty = self.send("patch", "/api/v2/music/features/", {**self.feature_input, "facts": []})
+        empty = self.send("patch", "/api/v2/music/features/", {**self.feature_input, "revision": response.json()["revision"], "facts": []})
         self.assertEqual(empty.json()["facts"], [])
+
+    def test_stale_practice_edit_cannot_replace_newer_facts(self):
+        endpoint = "/api/v2/music/features/"
+        initial = self.send("patch", endpoint, self.feature_input).json()
+        draft = {**self.feature_input, "revision": initial["revision"]}
+        newer = self.send("patch", endpoint, {**draft, "facts": list(reversed(draft["facts"]))}).json()
+        self.assertNotEqual(newer["revision"], initial["revision"])
+        stale = self.send("patch", endpoint, {**draft, "title": "Another title"})
+        self.assertEqual(stale.status_code, 409)
+        self.assertIn("Copy your edits", stale.json()["detail"])
+        self.assertEqual(self.read_music()["feature"], newer)
+
+    def test_revisions_are_required_only_on_edits_and_bound_to_the_release(self):
+        release, other = self.create_release(), self.create_release()
+        endpoint = f"/api/v2/music/releases/{release['id']}/"
+        practice = {key: value for key, value in self.feature_input.items() if key != "revision"}
+        for response in (
+            self.send("patch", "/api/v2/music/features/", practice),
+            self.send("patch", endpoint, {"title": "Blind edit"}),
+            self.send("post", "/api/v2/music/releases/", {**self.release_input, "revision": release["revision"]}),
+        ):
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn("revision", response.json()["fields"])
+        wrong = self.send("patch", endpoint, {"revision": other["revision"], "title": "Wrong release"})
+        self.assertEqual(wrong.status_code, 409)
+
+    def test_stale_release_edit_preserves_the_newer_action_and_all_other_fields(self):
+        release = self.create_release()
+        endpoint = f"/api/v2/music/releases/{release['id']}/"
+        draft = {key: value for key, value in self.release_input.items() if key != "page_id"}
+        draft["revision"] = release["revision"]
+        newer = self.send("patch", endpoint, {"revision": release["revision"],
+                                              "action": {**draft["action"], "url": "https://example.invalid/new"}}).json()
+        self.assertNotEqual(newer["revision"], release["revision"])
+        stale = self.send("patch", endpoint, {**draft, "description": "Another description"})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.read_music()["releases"], [newer])
 
     def test_practice_requires_complete_input_supported_owner_and_existing_setup(self):
         too_many = {**self.feature_input, "facts": self.feature_input["facts"] + [{"label": "Extra", "value": "Extra"}]}
@@ -76,15 +117,20 @@ class MusicContentTests(TestCase):
         self.assertEqual(second["year"], "")
         self.assertEqual(second["artwork_title"], "")
         endpoint = f"/api/v2/music/releases/{first['id']}/"
-        response = self.send("patch", endpoint, {"title": "Renamed"})
+        response = self.send("patch", endpoint, {"revision": first["revision"], "title": "Renamed"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["id"], first["id"])
         self.assertEqual(response.json()["artwork"], first["artwork"])
         self.assertEqual(response.json()["action"], first["action"])
-        changed = self.send("patch", endpoint, {"artwork": {**self.release_input["artwork"], "alt_text": "New context"},
+        changed = self.send("patch", endpoint, {"revision": response.json()["revision"],
+                                                 "artwork": {**self.release_input["artwork"], "alt_text": "New context"},
                                                  "action": {"label": "Buy", "url": "https://example.invalid/buy"}})
         self.assertEqual(changed.json()["artwork"]["alt_text"], "New context")
         self.assertEqual(changed.json()["action"]["label"], "Buy")
+        self.assertEqual(self.send("delete", endpoint).status_code, 428)
+        self.headers["HTTP_IF_MATCH"] = f'"{first["revision"]}"'
+        self.assertEqual(self.send("delete", endpoint).status_code, 412)
+        self.headers["HTTP_IF_MATCH"] = '"{}"'.format(changed.json()["revision"])
         deleted = self.send("delete", endpoint)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
@@ -110,6 +156,7 @@ class MusicContentTests(TestCase):
         first, second = self.create_release(), self.create_release(title="Second")
         body = {"page_id": str(self.music.public_id), "collection": "releases", "section": None, "ordered_ids": [second["id"], first["id"]]}
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", body).status_code, 200)
+        self.assertEqual([row["revision"] for row in self.read_music()["releases"]], [second["revision"], first["revision"]])
         self.assertEqual([str(value) for value in self.music.releases.values_list("public_id", flat=True)], [second["id"], first["id"]])
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**body, "page_id": str(self.voice.public_id), "ordered_ids": []}).status_code, 400)
         self.assertEqual(self.send("patch", "/api/v2/content/features/", {"page_id": str(self.music.public_id), "item_id": first["id"]}).status_code, 400)

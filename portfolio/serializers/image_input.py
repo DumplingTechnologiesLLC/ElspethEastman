@@ -12,4 +12,5 @@ class ImageUseInputSerializer(CompleteInputSerializer):
 
 
 class PageImageWriteSerializer(KeyedScopeSerializer):
+    revision = serializers.RegexField(r"^[0-9a-f]{64}$")
     image = ImageUseInputSerializer()
