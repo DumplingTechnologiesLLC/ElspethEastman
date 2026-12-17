@@ -31,6 +31,7 @@ export interface ImageUseInput {
   readonly caption: string;
 }
 export interface MediaUploadInput {
+  readonly idempotencyKey?: string;
   readonly file: File;
   readonly credit: string;
   readonly sourceUrl: string;

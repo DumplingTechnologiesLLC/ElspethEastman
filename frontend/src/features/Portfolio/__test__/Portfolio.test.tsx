@@ -111,3 +111,27 @@ it('runs story callbacks without application services', async () => {
   await portfolioView.retry();
   await portfolioView.logout();
 });
+
+it('closes the mobile menu when focus passes the links or history changes', () => {
+  const view = render(<Portfolio {...portfolioView} authenticated />);
+  const toggle = screen.getByRole('button', {
+    name: 'Open navigation',
+    hidden: true,
+  });
+  fireEvent.focus(toggle);
+  fireEvent.click(toggle);
+  const menu = screen.getByRole('navigation', {
+    name: 'Mobile navigation',
+    hidden: true,
+  });
+  fireEvent.focus(within(menu).getAllByRole('link', { hidden: true })[0]!);
+  fireEvent.focus(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  fireEvent.focus(screen.getByRole('link', { name: 'Edit page' }));
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  view.rerender(<Portfolio {...portfolioView} authenticated path="/music" />);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});

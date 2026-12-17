@@ -176,6 +176,7 @@ function intercepted(event: MouseEvent<HTMLAnchorElement>): boolean {
   );
 }
 export function Portfolio({
+  path,
   screen,
   editor,
   authenticated,
@@ -194,11 +195,15 @@ export function Portfolio({
   editorDialog,
   notifications,
 }: ReturnType<typeof usePortfolioState> & PortfolioSlots) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath === path;
+  // History traversal can change routes without clicking one of our links.
+  if (menuPath !== null && !menuOpen) setMenuPath(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLElement>(null);
   const id = useId();
   const dismiss = () => {
-    setMenuOpen(false);
+    setMenuPath(null);
     toggle.current!.focus();
   };
   useEffect(() => {
@@ -207,7 +212,7 @@ export function Portfolio({
   const visit = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (intercepted(event)) {
       event.preventDefault();
-      setMenuOpen(false);
+      setMenuPath(null);
       navigate(href);
     }
   };
@@ -223,7 +228,17 @@ export function Portfolio({
     </a>
   ));
   return (
-    <div {...stylex.props(css.root)}>
+    <div
+      {...stylex.props(css.root)}
+      onFocusCapture={(event) => {
+        if (
+          menuOpen &&
+          !toggle.current!.contains(event.target) &&
+          !menu.current!.contains(event.target)
+        )
+          setMenuPath(null);
+      }}
+    >
       <a href="#content" {...stylex.props(css.skip)}>
         Skip to content
       </a>
@@ -244,7 +259,7 @@ export function Portfolio({
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={menuOpen}
           aria-controls={id}
-          onClick={() => setMenuOpen(!menuOpen)}
+          onClick={() => setMenuPath(menuOpen ? null : path)}
           onKeyDown={(event) => {
             if (event.key === 'Escape') dismiss();
           }}
@@ -253,6 +268,7 @@ export function Portfolio({
           <span {...stylex.props(css.bar)} />
         </button>
         <nav
+          ref={menu}
           id={id}
           aria-label="Mobile navigation"
           {...stylex.props(css.menu, menuOpen && css.menuOpen)}

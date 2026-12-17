@@ -1,6 +1,9 @@
 import * as stylex from '@stylexjs/stylex';
 import {
   useId,
+  useLayoutEffect,
+  useRef,
+  type InputHTMLAttributes,
   type ReactNode,
   type ButtonHTMLAttributes,
   type AnchorHTMLAttributes,
@@ -84,7 +87,10 @@ const css = stylex.create({
     borderRadius: 0,
     paddingBlock: 8,
     paddingInline: 2,
-    outline: 'none',
+    outlineStyle: { default: 'none', ':focus-visible': 'solid' },
+    outlineWidth: 2,
+    outlineColor: tokens.accent,
+    outlineOffset: 3,
     colorScheme: 'dark',
     resize: 'vertical',
     ':disabled': { opacity: 0.5 },
@@ -150,6 +156,21 @@ export function ActionLink({
     </a>
   );
 }
+// A controlled input also writes the value attribute. In Firefox, writing
+// '' there discards unfinished date segments and clears badInput on blur.
+// Sync only external changes to the live value, leaving native edits intact.
+function DateTimeInput({
+  value,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { value: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const input = ref.current!;
+    if (input.value !== value) input.value = value;
+  }, [value]);
+  return <input {...props} ref={ref} type="datetime-local" step="any" />;
+}
+
 export interface FieldProps {
   readonly label: string;
   readonly value: string;
@@ -217,6 +238,11 @@ export function Field({
             </option>
           ))}
         </select>
+      ) : kind === 'datetime-local' ? (
+        <DateTimeInput
+          {...inputProps}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
       ) : (
         <input
           {...inputProps}

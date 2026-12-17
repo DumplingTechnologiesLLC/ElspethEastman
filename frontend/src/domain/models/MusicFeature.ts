@@ -7,6 +7,7 @@ export interface PracticeFact {
   readonly value: string;
 }
 export interface MusicFeatureInput extends PageScope {
+  readonly expectedRevision: string;
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
@@ -15,6 +16,7 @@ export interface MusicFeatureInput extends PageScope {
   readonly action: LinkInput;
 }
 export interface MusicFeature extends PageScope {
+  readonly revision: string;
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;

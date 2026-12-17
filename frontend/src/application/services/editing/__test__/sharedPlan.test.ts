@@ -73,17 +73,46 @@ it('keeps Home fixed and limits page-owned primary actions to the supported page
   await musicSettings.save(
     fill(musicSettings.draft, Key.Slug, 'original-music'),
   );
-  expect(other.page.metadata).toHaveBeenCalledWith({
-    title: 'music',
+  expect(other.page.metadata).toHaveBeenCalledExactlyOnceWith({
     slug: 'original-music',
   });
-  const vo = fixture(voice);
-  const voSettings = vo.plan({ type: 'settings' })!;
-  await voSettings.save(voSettings.draft);
-  expect(vo.page.metadata).toHaveBeenCalledWith({
-    title: 'voiceover',
-    slug: 'voiceover',
+});
+
+it('submits only changed settings and skips a save when all edits have been undone', async () => {
+  const { page, plan } = fixture(voice);
+  const settings = plan({ type: 'settings' })!;
+  const renamed = fill(settings.draft, Key.Slug, 'characters');
+  const reverted = fill(renamed, Key.Slug, voice.page.slug);
+  expect(await settings.save(reverted)).toMatchObject({ ok: true });
+  expect(page.metadata).not.toHaveBeenCalled();
+  await settings.save(fill(reverted, Key.Title, 'Roles'));
+  expect(page.metadata).toHaveBeenCalledExactlyOnceWith({ title: 'Roles' });
+});
+
+it('preserves an unchanged action and can replace or clear it independently', async () => {
+  const dto = aVoiceoverDTO();
+  const url = 'https://example.invalid/reel';
+  dto.page.primary_action = { label: 'Reel', href: url, is_external: true };
+  const { page, plan } = fixture(toPageContent(dto));
+  const settings = plan({ type: 'settings' })!;
+  await settings.save(fill(settings.draft, Key.Title, 'Characters'));
+  expect(page.metadata).toHaveBeenLastCalledWith({ title: 'Characters' });
+  await settings.save(fill(settings.draft, Key.ActionLabel, 'Listen'));
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    primaryAction: { label: 'Listen', url },
+    expectedPrimaryAction: { label: 'Reel', url },
+  });
+  await settings.save(fill(settings.draft, Key.ActionUrl, url + '-new'));
+  expect(page.metadata).toHaveBeenLastCalledWith({
+    primaryAction: { label: 'Reel', url: url + '-new' },
+    expectedPrimaryAction: { label: 'Reel', url },
+  });
+  await settings.save(
+    fill(fill(settings.draft, Key.ActionLabel, ''), Key.ActionUrl, ''),
+  );
+  expect(page.metadata).toHaveBeenLastCalledWith({
     primaryAction: null,
+    expectedPrimaryAction: { label: 'Reel', url },
   });
 });
 
@@ -93,6 +122,7 @@ it('saves contextual image uses without exposing server asset objects or slot ke
   await image.save(fill(image.draft, Key.AltText, 'New description'));
   expect(page.image).toHaveBeenCalledExactlyOnceWith({
     key: 'portrait',
+    expectedRevision: 'portrait-revision',
     image: {
       assetId: '00000000-0000-4000-8000-000000000014',
       altText: 'New description',
@@ -140,9 +170,13 @@ it('creates text with a unique hidden key and updates/deletes by immutable key a
     key: 'intro-one',
     kind: 'body',
     value: 'Updated',
+    expectedRevision: 'original-copy-revision',
   });
   await edit.remove!();
-  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith('intro-one');
+  expect(page.copy.remove).toHaveBeenCalledExactlyOnceWith(
+    'intro-one',
+    'original-copy-revision',
+  );
   expect(value(edit.draft, Key.Value)).toBe('<b>Plain text</b>');
   expect(create.draft.fields).not.toContainEqual(
     expect.objectContaining({ key: 'key' }),
@@ -173,9 +207,15 @@ it.each([PageCollection.Eyebrows, PageCollection.Trivia] as const)(
     await edit.remove!();
     expect(page[type].update).toHaveBeenCalledWith(
       id,
-      expect.objectContaining({ label: voice[type][0]!.label }),
+      expect.objectContaining({
+        label: voice[type][0]!.label,
+        expectedRevision: voice[type][0]!.revision,
+      }),
     );
-    expect(page[type].remove).toHaveBeenCalledWith(id);
+    expect(page[type].remove).toHaveBeenCalledWith(
+      id,
+      voice[type][0]!.revision,
+    );
     expect(
       plan({ type, id: '00000000-0000-4000-8000-0000000003e7' }),
     ).toBeNull();
@@ -218,4 +258,17 @@ it('allocates independent copy keys for cached editor plans and keeps the key st
   expect(second.page.copy.create.mock.calls[0]![0].key).not.toBe(key);
   await a.save(fill(a.draft, Key.Value, 'Retry preserved draft'));
   expect(first.page.copy.create.mock.calls[1]![0].key).toBe(key);
+});
+
+it('guards creating the first page action against a concurrent selection', async () => {
+  const { page, plan } = fixture(voice);
+  const settings = plan({ type: 'settings' })!;
+  const url = 'https://example.invalid/new';
+  await settings.save(
+    fill(fill(settings.draft, Key.ActionLabel, 'Watch'), Key.ActionUrl, url),
+  );
+  expect(page.metadata).toHaveBeenCalledWith({
+    primaryAction: { label: 'Watch', url },
+    expectedPrimaryAction: null,
+  });
 });

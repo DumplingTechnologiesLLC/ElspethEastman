@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from 'node:crypto';
 import { renderHook } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { browserServices, tokenKey } from '../browserServices';
@@ -161,4 +162,39 @@ it('binds navigation, token storage, confirmation and timers to its owning windo
   services.dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('uses the server upload limit before making any request', async () => {
+  const limit = document.createElement('meta');
+  limit.name = 'media-upload-max-bytes';
+  limit.content = '3';
+  document.head.append(limit);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const { media } = browserServices(window);
+    const file = new File(['four'], 'large.png', { type: 'image/png' });
+    expect((await media.upload({ file, credit: '', sourceUrl: '' })).ok).toBe(
+      false,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    limit.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('uses a SHA-256 digest of the selected bytes for upload retries', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  const services = browserServices(window);
+  const key = vi.fn(() => null);
+  const file = new File(['abc'], 'a.png', { type: 'image/png' });
+  await services.media.upload({ file, credit: '', sourceUrl: '' }, key);
+  expect(key).toHaveBeenCalledWith(
+    createHash('sha256').update('abc').digest().join(','),
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  services.dispose();
 });

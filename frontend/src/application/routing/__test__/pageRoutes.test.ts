@@ -7,6 +7,7 @@ import {
 import { PageKind } from '../../../domain/models/Page';
 import type { Page } from '../../../domain/models/Page';
 import {
+  isCmsPathname,
   pageHref,
   renamedPagePath,
   resolvePageRoute,
@@ -28,6 +29,65 @@ const pages: readonly Page[] = Object.values(PageKind).map((kind, index) => ({
 const home = pages[0]!;
 const voice = pages[1]!;
 const press = pages[4]!;
+
+it.each([
+  ['/cms', true],
+  ['/cms/', true],
+  ['/cms/press', true],
+  ['/cms-news', false],
+  ['/cmsnews', false],
+  ['/press/cms', false],
+  ['/cms%2Fpress', false],
+  ['/%63m%73/press', true],
+  ['/%63ms-news', false],
+  ['/%2563ms/press', false],
+])('matches only the cms path segment in %s', (pathname, expected) => {
+  expect(isCmsPathname(pathname)).toBe(expected);
+});
+
+it.each([
+  ['/%70ress', false],
+  ['/cms/pr%65ss/', true],
+  ['/%63ms/%70ress', true],
+])(
+  'matches encoded slug characters in %s without changing route state',
+  (path, editor) => {
+    const id = '00000000-0000-4000-8000-00000000000c';
+    expect(
+      resolvePageRoute(path + '?entry=' + id + '#coverage', pages),
+    ).toEqual({
+      type: 'page',
+      page: press,
+      editor,
+      selectedId: id,
+      anchor: '#coverage',
+    });
+  },
+);
+
+it('recognizes encoded login and treats invalid segments as missing', () => {
+  expect(resolvePageRoute('/%6cogin/', pages)).toEqual({ type: 'login' });
+  for (const path of ['/cms%2Fpress', '/%2570ress', '/%ZZ', '/%E2%82']) {
+    expect(resolvePageRoute(path, pages)).toEqual({
+      type: 'missing',
+      editor: false,
+    });
+  }
+});
+
+it('resolves a registered public slug beginning with cms in both route modes', () => {
+  const renamed = { ...press, slug: 'cms-news' };
+  expect(resolvePageRoute('/cms-news', [renamed])).toMatchObject({
+    type: 'page',
+    page: renamed,
+    editor: false,
+  });
+  expect(resolvePageRoute('/cms/cms-news', [renamed])).toMatchObject({
+    type: 'page',
+    page: renamed,
+    editor: true,
+  });
+});
 
 it('resolves public and CMS locations from the current registry rather than fixed route names', () => {
   const renamed = { ...voice, slug: 'characters', title: 'Characters' };
