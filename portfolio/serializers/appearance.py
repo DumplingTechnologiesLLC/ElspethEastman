@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from portfolio.models import Appearance
-from portfolio.serializers.collection_revision import CollectionRecordSerializer, CollectionUpdateSerializer
+from portfolio.serializers.revisions import CollectionRecordSerializer, RevisionedUpdateSerializer
 from portfolio.serializers.input import HTTPURLField, PageScopeSerializer, StrictInputSerializer
 
 
@@ -18,7 +18,7 @@ class AppearanceInputSerializer(StrictInputSerializer):
     url = HTTPURLField(max_length=2000, allow_null=True)
 
 
-class AppearancePatchSerializer(CollectionUpdateSerializer, AppearanceInputSerializer):
+class AppearancePatchSerializer(RevisionedUpdateSerializer, AppearanceInputSerializer):
     snapshot_serializer = AppearanceSerializer
 
 
