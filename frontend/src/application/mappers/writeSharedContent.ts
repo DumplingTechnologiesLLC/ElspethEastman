@@ -5,8 +5,8 @@ import type { CopyChanges, CopyInput } from '../../domain/models/PageCopy';
 import type { PageImageInput } from '../../domain/models/PageImage';
 import type { EyebrowInput } from '../../domain/models/Eyebrow';
 import type { TriviaInput } from '../../domain/models/Trivia';
-import type { FeaturedItem } from '../../domain/models/ContentEntry';
-import type { CollectionOrder } from '../../domain/models/PageCollection';
+import type { FeaturedItemInput } from '../../domain/models/ContentEntry';
+import type { CollectionOrderInput } from '../../domain/models/PageCollection';
 import type { LinkInputDTO } from '../dto/LinkDTO';
 import type { ImageUseInputDTO } from '../dto/MediaAssetDTO';
 import type { PageMetadataInputDTO } from '../dto/PageDTO';
@@ -14,8 +14,8 @@ import type { CopyChangesDTO, CopyInputDTO } from '../dto/PageCopyDTO';
 import type { PageImageInputDTO } from '../dto/PageImageDTO';
 import type { EyebrowInputDTO } from '../dto/EyebrowDTO';
 import type { TriviaInputDTO } from '../dto/TriviaDTO';
-import type { FeaturedItemDTO } from '../dto/ContentEntryDTO';
-import type { CollectionOrderDTO } from '../dto/PageCollectionDTO';
+import type { FeaturedItemInputDTO } from '../dto/ContentEntryDTO';
+import type { CollectionOrderInputDTO } from '../dto/PageCollectionDTO';
 import { mapDefined, mapNullable, suppliedField } from './writeFields';
 
 export function writeLink(input: LinkInput): LinkInputDTO {
@@ -35,6 +35,12 @@ export function writeMetadata(input: PageMetadataInput): PageMetadataInputDTO {
     ...pageField('title', input.title),
     ...pageField('slug', input.slug),
     ...pageField(
+      'expected_primary_action',
+      mapDefined(input.expectedPrimaryAction, (action) =>
+        mapNullable(action, writeLink),
+      ),
+    ),
+    ...pageField(
       'primary_action',
       mapDefined(input.primaryAction, (action) =>
         mapNullable(action, writeLink),
@@ -51,11 +57,13 @@ export function writeCopy(input: CopyInput): CopyInputDTO {
     value: input.value,
   };
 }
-const copyField = suppliedField<Pick<CopyChangesDTO, 'kind' | 'value'>>();
+const copyField =
+  suppliedField<Pick<CopyChangesDTO, 'kind' | 'value' | 'revision'>>();
 export function writeCopyChanges(input: CopyChanges): CopyChangesDTO {
   return {
     page_id: input.pageId,
     key: input.key,
+    ...copyField('revision', input.expectedRevision),
     ...copyField('kind', input.kind),
     ...copyField('value', input.value),
   };
@@ -71,25 +79,37 @@ const eyebrowField = suppliedField<Omit<EyebrowInputDTO, 'page_id'>>();
 export function writeEyebrow(
   input: Partial<Omit<EyebrowInput, 'pageId'>>,
 ): Partial<Omit<EyebrowInputDTO, 'page_id'>> {
-  return eyebrowField('label', input.label);
+  return {
+    ...eyebrowField('revision', input.expectedRevision),
+    ...eyebrowField('label', input.label),
+  };
 }
 const triviaField = suppliedField<Omit<TriviaInputDTO, 'page_id'>>();
 export function writeTrivia(
   input: Partial<Omit<TriviaInput, 'pageId'>>,
 ): Partial<Omit<TriviaInputDTO, 'page_id'>> {
   return {
+    ...triviaField('revision', input.expectedRevision),
     ...triviaField('label', input.label),
     ...triviaField('value', input.value),
   };
 }
-export function writeFeature(input: FeaturedItem): FeaturedItemDTO {
-  return { page_id: input.pageId, item_id: input.itemId };
+export function writeFeature(input: FeaturedItemInput): FeaturedItemInputDTO {
+  return {
+    page_id: input.pageId,
+    item_id: input.itemId,
+    target_revision: input.targetRevision,
+    expected_item_id: input.expectedItemId,
+  };
 }
-export function writeOrder(input: CollectionOrder): CollectionOrderDTO {
+export function writeOrder(
+  input: CollectionOrderInput,
+): CollectionOrderInputDTO {
   return {
     page_id: input.pageId,
     collection: input.collection,
     section: input.section,
+    expected_ids: [...input.expectedIds],
     ordered_ids: [...input.orderedIds],
   };
 }

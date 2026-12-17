@@ -15,6 +15,7 @@ import type { PageController } from '../domain/ports/PageController';
 import type { ServiceContainer } from './ServiceContainer';
 import type { ServiceDependencies } from './ServiceDependencies';
 export function createServiceContainer({
+  maxUploadBytes,
   http,
   tokens,
   navigation,
@@ -37,7 +38,7 @@ export function createServiceContainer({
     notifications,
     session,
     site,
-    media: new MediaService(repository, notifications, session),
+    media: new MediaService(repository, notifications, session, maxUploadBytes),
     page: (pageId) => {
       let page = pages.get(pageId);
       if (page === undefined) {

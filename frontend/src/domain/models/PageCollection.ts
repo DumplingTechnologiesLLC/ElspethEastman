@@ -45,3 +45,6 @@ export interface CollectionOrder extends PageScope {
   readonly section: string | null;
   readonly orderedIds: readonly string[];
 }
+export interface CollectionOrderInput extends CollectionOrder {
+  readonly expectedIds: readonly string[];
+}

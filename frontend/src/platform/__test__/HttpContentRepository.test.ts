@@ -322,6 +322,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       pageId: '00000000-0000-4000-8000-000000000002',
       collection: PageCollection.ContentEntries,
       section: null,
+      expectedIds: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       orderedIds: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
@@ -346,6 +350,10 @@ it('uses the complete practice input and canonical reorder and feature responses
       page_id: '00000000-0000-4000-8000-000000000002',
       collection: 'content_entries',
       section: null,
+      expected_ids: [
+        '00000000-0000-4000-8000-000000000028',
+        '00000000-0000-4000-8000-000000000029',
+      ],
       ordered_ids: [
         '00000000-0000-4000-8000-000000000029',
         '00000000-0000-4000-8000-000000000028',
@@ -362,6 +370,8 @@ it('uses the complete practice input and canonical reorder and feature responses
     await repository.feature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      targetRevision: null,
+      expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
     ok: true,
@@ -370,7 +380,12 @@ it('uses the complete practice input and canonical reorder and feature responses
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/content/features/',
     'PATCH',
-    { page_id: '00000000-0000-4000-8000-000000000002', item_id: null },
+    {
+      page_id: '00000000-0000-4000-8000-000000000002',
+      item_id: null,
+      target_revision: null,
+      expected_item_id: '00000000-0000-4000-8000-000000000028',
+    },
     true,
     'content',
   );
@@ -456,4 +471,52 @@ it('normalizes rejected transport and unreadable success bodies without losing a
     ok: false,
     error: { status: 403, detail: 'Forbidden', fields: {} },
   });
+});
+
+it('keeps revision conditions and creation keys out of content payloads', async () => {
+  const { request, repository } = fixture();
+  const pageId = aHomeDTO().page.id;
+  const idempotencyKey = '00000000-0000-4000-8000-000000000080';
+  const expectedRevision = 'draft-revision';
+  request.mockResolvedValue({ status: 409, data: null });
+  await repository.eyebrows.create({
+    pageId,
+    label: 'Voice actor',
+    idempotencyKey,
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/',
+    'POST',
+    { page_id: pageId, label: 'Voice actor' },
+    true,
+    'content',
+    { idempotencyKey },
+  );
+  await repository.copy.create({
+    pageId,
+    key: 'intro',
+    section: 'intro',
+    kind: CopyKind.Body,
+    value: 'Text',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.upload({
+    file: new File(['image'], 'art.png'),
+    credit: '',
+    sourceUrl: '',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.eyebrows.remove('row', expectedRevision);
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/row/',
+    'DELETE',
+    undefined,
+    true,
+    'content',
+    { expectedRevision },
+  );
+  await repository.copy.remove({ pageId, key: 'intro' }, expectedRevision);
+  expect(request.mock.lastCall![5]).toEqual({ expectedRevision });
 });
