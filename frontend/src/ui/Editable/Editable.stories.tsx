@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Editable } from './Editable.presentational';
+import { withSurface } from '../../stories/withSurface';
 import type { EditableActions } from '../../application/viewModels/EditableActions';
 const noop = () => {};
 export const editableView: EditableActions = {
@@ -13,11 +14,14 @@ export const editableView: EditableActions = {
     down: noop,
     drop: noop,
   },
-  feature: { label: 'Feature', apply: noop },
+  feature: { label: 'Feature', apply: async () => {} },
 };
 const meta = {
   component: Editable,
+  decorators: [withSurface],
+  excludeStories: /.*View$/,
   args: {
+    inCollection: true,
     actions: editableView,
     label: 'identity label',
     children: 'Voice actor',

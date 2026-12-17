@@ -4,6 +4,7 @@ import { EditorFieldKey as Key } from '../../domain/models/ContentEditor';
 import streamImage from '../../assets/design/stream.png';
 const noop = () => {};
 export const editorView = {
+  check: { paused: false, verification: undefined, retry: async () => {} },
   form: {
     title: 'Edit entry',
     canDelete: true,
@@ -77,6 +78,7 @@ export const editorView = {
 } satisfies Parameters<typeof ContentEditor>[0];
 const meta = {
   component: ContentEditor,
+  excludeStories: /.*View$/,
   args: editorView,
   tags: ['autodocs'],
 } satisfies Meta<typeof ContentEditor>;

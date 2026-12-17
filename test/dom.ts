@@ -42,6 +42,7 @@ export function installDom() {
   });
   observers.length = 0;
   frames.length = 0;
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
     canvasContext as unknown as CanvasRenderingContext2D,
   );

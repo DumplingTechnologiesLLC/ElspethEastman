@@ -59,6 +59,7 @@ export function fixturePorts() {
     }),
   };
   const navigation: Navigation = {
+    setPendingEdit: vi.fn(),
     location: () => path,
     go: vi.fn((value) => {
       path = value;
@@ -86,14 +87,12 @@ export function fixturePorts() {
       async () => ({ status: 200, data: { isAuthenticated: false } }) as never,
     ),
   };
-  const confirm = vi.fn(() => true);
   return {
     http,
     identifiers,
     tokens,
     navigation,
     clock,
-    confirm,
     pending,
     storageChanged: () => storageListener(),
     services: () =>
@@ -104,7 +103,6 @@ export function fixturePorts() {
         identifiers,
         navigation,
         clock,
-        confirm,
       }),
   };
 }
