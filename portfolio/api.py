@@ -1,6 +1,8 @@
 from core.mixins import ProtectCUDWithTokenMixin
 from rest_framework.views import APIView
 
+from portfolio.services.creation import create_once
+
 
 class ContentAPIView(ProtectCUDWithTokenMixin, APIView):
     """Share the existing token boundary while preserving public content reads."""
@@ -10,6 +12,13 @@ class ContentAPIView(ProtectCUDWithTokenMixin, APIView):
         if response.status_code == 400:
             response.data = {"detail": "Please correct the highlighted fields.", "fields": error_fields(response.data)}
         return response
+
+
+class ContentCreateAPIView(ContentAPIView):
+    """Authenticate before reserving or replaying a CMS create operation."""
+
+    def post(self, request):
+        return create_once(request, self.read_serializer, self.create)
 
 
 def error_fields(errors, prefix=""):
