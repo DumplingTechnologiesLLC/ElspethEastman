@@ -61,6 +61,7 @@ THIRD_PARTY_APPS = [
 
 CUSTOM_APPS = [
     'core',
+    'core.accounts',
     'portfolio.apps.PortfolioConfig',
 ]
 
@@ -159,6 +160,12 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
+
+LOGIN_ATTEMPTS_PER_CLIENT = env.int('LOGIN_ATTEMPTS_PER_CLIENT', default=30)
+LOGIN_ATTEMPTS_PER_ACCOUNT = env.int('LOGIN_ATTEMPTS_PER_ACCOUNT', default=10)
+if min(LOGIN_ATTEMPTS_PER_CLIENT, LOGIN_ATTEMPTS_PER_ACCOUNT) < 1:
+    raise ValueError('Login attempt limits must be positive')
 
 
 # Internationalization
