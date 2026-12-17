@@ -1,9 +1,10 @@
 name: CI
 on:
+  # Review branches run on the PR merge result. Staging needs a check on
+  # the exact commit that lands on development.
   push:
-    branches-ignore: [master]
+    branches: [development]
   pull_request:
-    branches: [development, master]
 permissions:
   contents: read
 concurrency:
