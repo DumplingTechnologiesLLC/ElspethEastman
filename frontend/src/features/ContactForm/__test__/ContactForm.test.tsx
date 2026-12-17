@@ -21,9 +21,7 @@ it('delegates inline contact changes/submission, presents errors, and disables d
   ]);
   fireEvent.submit(screen.getByRole('form'));
   expect(submit).toHaveBeenCalledOnce();
-  expect(
-    screen.getByRole('link', { name: 'elspeth@elspetheastman.com' }),
-  ).toHaveAttribute('href', 'mailto:elspeth@elspetheastman.com');
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
   view.rerender(
     <ContactForm
       {...contactFormView}
@@ -87,5 +85,18 @@ it('waits for a submission validation result and retains focus while its errors 
   view.rerender(
     <ContactForm {...contactFormView} errors={{ name: 'Name required' }} />,
   );
+  expect(screen.getByLabelText('Email')).toHaveFocus();
+});
+
+it('focuses a repeated server error only after the fields become enabled again', () => {
+  const errors = { email: 'Invalid email' };
+  const view = render(<ContactForm {...contactFormView} errors={errors} />);
+  screen.getByRole('button').focus();
+  fireEvent.submit(screen.getByRole('form'));
+  view.rerender(
+    <ContactForm {...contactFormView} submitting errors={{ ...errors }} />,
+  );
+  expect(screen.getByLabelText('Email')).toBeDisabled();
+  view.rerender(<ContactForm {...contactFormView} errors={errors} />);
   expect(screen.getByLabelText('Email')).toHaveFocus();
 });

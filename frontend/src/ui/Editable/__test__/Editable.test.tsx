@@ -8,14 +8,14 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
     remove = vi.fn(),
     up = vi.fn(),
     down = vi.fn(),
-    before = vi.fn(),
+    drop = vi.fn(),
     feature = vi.fn();
   const actions = {
     ...editableView,
     edit,
     remove,
     feature: { label: 'Feature', apply: feature },
-    order: { ...editableView.order!, up, down, before },
+    order: { ...editableView.order!, up, down, drop },
   };
   const view = render(
     <Editable actions={actions} label="role">
@@ -43,16 +43,27 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   expect(transfer.effectAllowed).toBe('move');
   fireEvent.dragOver(wrapper);
   fireEvent.drop(wrapper, { dataTransfer: transfer });
-  expect(before).toHaveBeenCalledWith(editableView.order!.id);
+  expect(drop).toHaveBeenCalledWith(editableView.order!.id, 'before');
   data.set('text/x-elspeth-scope', 'another-page');
   fireEvent.drop(wrapper, { dataTransfer: transfer });
-  expect(before).toHaveBeenCalledOnce();
+  expect(drop).toHaveBeenCalledOnce();
   data.set('text/x-elspeth-scope', actions.order.scope);
   for (const id of ['']) {
     data.set('text/x-elspeth-id', id);
     fireEvent.drop(wrapper, { dataTransfer: transfer });
   }
-  expect(before).toHaveBeenCalledOnce();
+  expect(drop).toHaveBeenCalledOnce();
+  fireEvent.dragLeave(wrapper);
+  fireEvent.dragEnd(wrapper);
+  data.set('text/x-elspeth-id', 'other');
+  for (const type of ['dragover', 'drop']) {
+    const event = Object.assign(new Event(type, { bubbles: true }), {
+      clientY: 42,
+      dataTransfer: transfer,
+    });
+    fireEvent(wrapper, event);
+  }
+  expect(drop).toHaveBeenLastCalledWith('other', 'after');
   data.delete('text/x-elspeth-id');
   fireEvent.drop(wrapper, { dataTransfer: transfer });
   view.rerender(
@@ -101,6 +112,44 @@ it('delegates editor controls, keyboard ordering, and scoped native drag/drop', 
   editableView.remove!();
   editableView.order!.up!();
   editableView.order!.down!();
-  editableView.order!.before('00000000-0000-4000-8000-000000000001');
+  editableView.order!.drop('00000000-0000-4000-8000-000000000001', 'before');
   editableView.feature!.apply();
+});
+
+const row = (disabled: boolean, end = false) => (
+  <Editable
+    actions={{
+      ...editableView,
+      disabled,
+      order: {
+        ...editableView.order!,
+        down: end ? null : editableView.order!.down,
+      },
+    }}
+    label="role"
+  >
+    Role
+  </Editable>
+);
+
+it('restores the move button after saving without taking focus from another control', () => {
+  const view = render(row(false));
+  const up = screen.getByRole('button', { name: 'Move role up' });
+  const down = screen.getByRole('button', { name: 'Move role down' });
+  fireEvent.click(up);
+  view.rerender(row(true));
+  view.rerender(row(false));
+  expect(up).toHaveFocus();
+  down.focus();
+  fireEvent.click(down);
+  view.rerender(row(true));
+  view.rerender(row(false, true));
+  expect(up).toHaveFocus();
+  fireEvent.click(up);
+  view.rerender(row(true));
+  const other = document.body.appendChild(document.createElement('button'));
+  other.focus();
+  view.rerender(row(false));
+  expect(other).toHaveFocus();
+  other.remove();
 });
