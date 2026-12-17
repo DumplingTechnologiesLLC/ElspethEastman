@@ -1,4 +1,4 @@
-import type { LinkDTO } from './LinkDTO';
+import type { LinkDTO, LinkInputDTO } from './LinkDTO';
 
 export type PageKindDTO =
   'home' | 'voiceover' | 'music' | 'streaming' | 'press' | 'bio';
@@ -16,9 +16,18 @@ export interface KeyedPageScopeDTO extends PageScopeDTO {
   key: string;
 }
 export interface OrderedPageRecordDTO extends PageScopeDTO {
+  revision: string;
   id: string;
   sort_order: number;
 }
 export interface SiteDTO {
   pages: PageDTO[];
+}
+export interface PageMetadataInputDTO {
+  title?: string;
+  slug?: string;
+  primary_action?: LinkInputDTO | null;
+  expected_title?: string;
+  expected_slug?: string;
+  expected_primary_action?: LinkInputDTO | null;
 }

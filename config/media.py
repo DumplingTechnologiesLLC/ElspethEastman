@@ -1,5 +1,11 @@
 import os
 
+from django.conf import settings
+
+
+def media_upload_limits(request):
+    return {"media_upload_max_bytes": settings.MEDIA_UPLOAD_MAX_BYTES}
+
 
 def media_settings(env, base_dir, deployment_env):
     """Keep mutable uploads separate from WhiteNoise's immutable build assets."""

@@ -1,7 +1,8 @@
+from portfolio.views.spa import RegisteredPageClient
 from core.views import (
     Client, ContactViewSet, ExperienceViewSet, FooterViewSet,
     PaginatedProjectViewSet, ProjectViewSet, SkillViewSet,
-    AffiliationViewSet,  logout_view, session_view
+    AffiliationViewSet, RetiredContentWrite, logout_view, session_view
 )
 from core.accounts.views import login_view
 from rest_framework import routers
@@ -23,13 +24,18 @@ urlpatterns = [
     path('cms', Client.as_view(), name="client-cms"),
     path('login/', Client.as_view(), name="client-login-slash"),
     path('login', Client.as_view(), name="client-login"),
-    path('projects/', Client.as_view(), name="client-projects-slash"),
-    path('projects', Client.as_view(), name="client-projects"),
     path('api/session/', include([
         path('login/', login_view, name="api-token"),
         path('logout/', logout_view, name='api-logout'),
         path('', session_view, name='api-session'),
     ])),
+    path('api/projects/list/batch_update/', RetiredContentWrite.as_view()),
+    path('api/projects/list/<uuid:pk>/', RetiredContentWrite.as_view()),
+    path('api/skills/<uuid:pk>/', RetiredContentWrite.as_view()),
     path("api/", include(router.urls)),
     path('', Client.as_view(), name="client"),
+    path('cms/<slug:slug>/', RegisteredPageClient.as_view(), name='registered-cms-slash'),
+    path('cms/<slug:slug>', RegisteredPageClient.as_view(), name='registered-cms'),
+    path('<slug:slug>/', RegisteredPageClient.as_view(), name='registered-page-slash'),
+    path('<slug:slug>', RegisteredPageClient.as_view(), name='registered-page'),
 ]

@@ -19,6 +19,7 @@ export function toMediaAsset(dto: MediaAssetDTO): MediaAsset {
   return {
     id: dto.id,
     url: dto.url,
+    sources: dto.sources,
     width: dto.width,
     height: dto.height,
     mimeType,
