@@ -31,6 +31,7 @@ export function usePortfolioState({ services }: PortfolioWiring) {
           ? 'authenticating'
           : route.type;
   return {
+    path: state.path,
     screen,
     editor,
     authenticated: state.authenticated,

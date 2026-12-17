@@ -8,7 +8,7 @@ it('delegates field, row, image, submit, cancel, and delete-intent interactions'
   const change = vi.fn(),
     changeRow = vi.fn(),
     moveRow = vi.fn(),
-    upload = vi.fn(),
+    selectImage = vi.fn(),
     save = vi.fn(),
     cancel = vi.fn(),
     confirmDelete = vi.fn(),
@@ -21,7 +21,7 @@ it('delegates field, row, image, submit, cancel, and delete-intent interactions'
       change={change}
       changeRow={changeRow}
       moveRow={moveRow}
-      upload={upload}
+      selectImage={selectImage}
       save={save}
       cancel={cancel}
       confirmDelete={confirmDelete}
@@ -57,10 +57,10 @@ it('delegates field, row, image, submit, cancel, and delete-intent interactions'
   const input = screen.getByLabelText('Choose image');
   const file = new File(['image'], 'image.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [file] } });
-  expect(upload).toHaveBeenCalledWith(file);
+  expect(selectImage).toHaveBeenCalledWith(file);
   fireEvent.change(input, { target: { files: [] } });
   fireEvent.change(input, { target: { files: null } });
-  expect(upload).toHaveBeenCalledOnce();
+  expect(selectImage).toHaveBeenCalledOnce();
   fireEvent.submit(view.container.querySelector('form')!);
   expect(save).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
@@ -79,6 +79,7 @@ it('blocks all dismissal paths during publication and deletion, then allows canc
   fireEvent.click(dismiss);
   expect(close).toBeDisabled();
   fireEvent.click(close);
+  fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
   expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
     false,
@@ -87,6 +88,7 @@ it('blocks all dismissal paths during publication and deletion, then allows canc
     <ContentEditor {...editorView} saving confirmingDelete cancel={cancel} />,
   );
   expect(close).toBeDisabled();
+  fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
   expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(
     false,
@@ -121,7 +123,7 @@ it('renders busy, empty, validation and confirmation states without owning busin
   const form = {
     ...editorView.form,
     canDelete: false,
-    image: { url: null, required: false, error: '' },
+    image: { file: undefined, url: null, required: false, error: '' },
     rows: { ...editorView.form.rows, canAdd: false },
     fields: editorView.form.fields.map((item) => ({
       ...item,
@@ -170,7 +172,7 @@ it('keeps every Storybook callback runnable without application services', async
   editorView.confirmDelete();
   await editorView.save();
   await editorView.remove();
-  await editorView.upload();
+  editorView.selectImage();
 });
 
 it('renders the locked upload attribution boundary and allows replacement metadata after removal', () => {
@@ -218,4 +220,66 @@ it('renders the locked upload attribution boundary and allows replacement metada
   expect(
     screen.queryByText(/Credit and source were saved with this upload/),
   ).not.toBeInTheDocument();
+});
+
+it('blocks an incomplete date even after cancelling deletion, but allows an intentional clear', () => {
+  const save = vi.fn();
+  const form = {
+    ...editorView.form,
+    fields: [
+      {
+        ...editorView.form.fields[0]!,
+        key: Key.PublishedAt,
+        kind: 'datetime-local' as const,
+        label: 'Published at (UTC)',
+        required: false,
+        value: '',
+      },
+    ],
+  };
+  const props = { ...editorView, form, save };
+  const view = render(<ContentEditor {...props} />);
+  const date = screen.getByLabelText<HTMLInputElement>('Published at (UTC)');
+  const report = vi.spyOn(date, 'reportValidity');
+  // jsdom cannot represent an unfinished segment in the native date picker.
+  const incomplete = vi
+    .spyOn(date.validity, 'badInput', 'get')
+    .mockReturnValue(true);
+  view.rerender(<ContentEditor {...props} confirmingDelete />);
+  expect(date).toBeDisabled();
+  expect(date).not.toBeVisible();
+  view.rerender(<ContentEditor {...props} />);
+  expect(screen.getByLabelText('Published at (UTC)')).toBe(date);
+  const publish = screen.getByRole('button', { name: 'Publish changes' });
+  fireEvent.click(publish);
+  expect(report).toHaveBeenCalledOnce();
+  expect(save).not.toHaveBeenCalled();
+  incomplete.mockReturnValue(false);
+  fireEvent.click(publish);
+  expect(save).toHaveBeenCalledOnce();
+});
+
+it('returns focus to the current error on every failed attempt and handles form-wide failures', () => {
+  const view = render(<ContentEditor {...editorView} errors={['Conflict']} />);
+  expect(screen.getByRole('alert')).toHaveFocus();
+  screen.getByRole('button', { name: 'Publish changes' }).focus();
+  view.rerender(<ContentEditor {...editorView} errors={['Conflict']} />);
+  expect(screen.getByRole('alert')).toHaveFocus();
+});
+
+it('identifies the saved record, focuses Keep item, and backs out of confirmation without dismissal', () => {
+  const confirmDelete = vi.fn(),
+    cancel = vi.fn();
+  const props = { ...editorView, confirmDelete, cancel };
+  const view = render(<ContentEditor {...props} confirmingDelete />);
+  expect(screen.getByText(/Delete “Collab @TheNormiesTV”/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Keep item' })).toHaveFocus();
+  fireEvent(
+    screen.getByRole('dialog'),
+    new Event('cancel', { cancelable: true }),
+  );
+  expect(confirmDelete).toHaveBeenCalledWith(false);
+  expect(cancel).not.toHaveBeenCalled();
+  view.rerender(<ContentEditor {...props} />);
+  expect(screen.getByRole('button', { name: 'Delete item' })).toHaveFocus();
 });
