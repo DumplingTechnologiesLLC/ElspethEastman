@@ -1,7 +1,8 @@
+import { SessionCheck } from '../../ui/SessionCheck/SessionCheck.presentational';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useId, useRef } from 'react';
-import { Button, Field } from '../../ui/Controls/Controls.presentational';
-import { Dialog } from '../../ui/Dialog/Dialog.presentational';
+import { Field } from '../../ui/Controls/Controls.presentational';
+import { Dialog, DialogButton } from '../../ui/Dialog/Dialog.presentational';
 import { tokens } from '../../ui/tokens.stylex';
 import type { useContentEditorState } from './useContentEditorState';
 
@@ -74,6 +75,7 @@ function LocalPreview({ file }: { file: File }) {
 }
 
 export function ContentEditor({
+  check,
   form,
   saving,
   uploading,
@@ -126,6 +128,7 @@ export function ContentEditor({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          if (check.paused) return;
           // Native date controls expose both a partial date and an intentional
           // clear as ''. Only the browser can still tell them apart here.
           for (const date of event.currentTarget.querySelectorAll<HTMLInputElement>(
@@ -139,6 +142,7 @@ export function ContentEditor({
           void save();
         }}
       >
+        <SessionCheck {...check} />
         {errors.length > 0 && (
           <div
             ref={summary}
@@ -157,21 +161,21 @@ export function ContentEditor({
               Delete “{form.deleteLabel}”? This cannot be undone.
             </p>
             <div {...stylex.props(css.controls)}>
-              <Button
+              <DialogButton
                 variant="secondary"
                 disabled={saving}
                 data-action="keep"
                 onClick={() => confirmDelete(false)}
               >
                 Keep item
-              </Button>
-              <Button
+              </DialogButton>
+              <DialogButton
                 variant="danger"
-                disabled={saving || uploading}
+                disabled={saving || uploading || check.paused}
                 onClick={() => void remove()}
               >
                 {saving ? 'Deleting…' : 'Delete permanently'}
-              </Button>
+              </DialogButton>
             </div>
           </section>
         )}
@@ -238,13 +242,13 @@ export function ContentEditor({
                 </p>
               )}
               {(form.image.file || form.image.url !== null) && (
-                <Button
+                <DialogButton
                   variant="secondary"
                   disabled={saving || uploading}
                   onClick={removeImage}
                 >
                   Remove image
-                </Button>
+                </DialogButton>
               )}
             </section>
           )}
@@ -283,60 +287,67 @@ export function ContentEditor({
                     required
                   />
                   <div {...stylex.props(css.controls)}>
-                    <Button
+                    <DialogButton
                       variant="secondary"
                       disabled={saving || !row.canMoveUp}
                       onClick={() => moveRow(row.key, -1)}
                       aria-label={`Move row ${index + 1} up`}
                     >
                       ↑
-                    </Button>
-                    <Button
+                    </DialogButton>
+                    <DialogButton
                       variant="secondary"
                       disabled={saving || !row.canMoveDown}
                       onClick={() => moveRow(row.key, 1)}
                       aria-label={`Move row ${index + 1} down`}
                     >
                       ↓
-                    </Button>
+                    </DialogButton>
                     {row.canRemove && (
-                      <Button
+                      <DialogButton
                         variant="secondary"
                         disabled={saving}
                         onClick={() => removeRow(row.key)}
                       >
                         Remove row {index + 1}
-                      </Button>
+                      </DialogButton>
                     )}
                   </div>
                 </div>
               ))}
-              <Button
+              <DialogButton
                 variant="secondary"
                 disabled={saving || !form.rows.canAdd}
                 onClick={addRow}
               >
                 Add row
-              </Button>
+              </DialogButton>
             </section>
           )}
           <footer {...stylex.props(css.actions)}>
             {form.canDelete && (
-              <Button
+              <DialogButton
                 variant="danger"
                 disabled={saving || uploading}
                 data-action="delete"
                 onClick={() => confirmDelete(true)}
               >
                 Delete item
-              </Button>
+              </DialogButton>
             )}
-            <Button variant="secondary" disabled={saving} onClick={cancel}>
+            <DialogButton
+              variant="secondary"
+              disabled={saving}
+              onClick={cancel}
+            >
               Cancel
-            </Button>
-            <Button type="submit" disabled={saving || uploading}>
+            </DialogButton>
+            <DialogButton
+              type="submit"
+              disabled={saving || uploading || check.paused}
+            >
               {saving ? 'Publishing…' : 'Publish changes'}
-            </Button>
+            </DialogButton>
           </footer>
         </fieldset>
       </form>

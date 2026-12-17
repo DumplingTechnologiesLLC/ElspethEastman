@@ -41,10 +41,25 @@ class SessionLifecycleTests(TestCase):
             with self.subTest(session=session), patch("core.accounts.tokens.timezone.now", return_value=now):
                 Token.objects.filter(pk=self.token.pk).update(created=now - timedelta(hours=23))
                 response = self.client.get(session, **self.headers)
-                self.assertEqual(response.json(), {"isAuthenticated": True})
+                data = response.json()
+                if session == V2_SESSION:
+                    self.assertRegex(data.pop("editorId"), r"^[0-9a-f]{64}$")
+                self.assertEqual(data, {"isAuthenticated": True})
                 self.assertIn("csrftoken", response.cookies)
                 self.token.refresh_from_db()
                 self.assertEqual(self.token.created, now)
+
+    def test_logout_during_refresh_cannot_restore_the_token_or_identify_a_draft_owner(self):
+        from core.mixins import validate_request_session
+
+        def revoke_then_validate(request, **kwargs):
+            self.token.delete()
+            return validate_request_session(request, **kwargs)
+
+        with patch("core.views.validate_request_session", side_effect=revoke_then_validate):
+            response = self.client.post(V2_SESSION, **self.headers)
+        self.assertEqual(response.json(), {"isAuthenticated": False})
+        self.assertFalse(Token.objects.filter(user=self.user).exists())
 
     def test_tokens_at_the_idle_limit_are_rejected_and_revoked_on_either_session_route(self):
         now = datetime(2026, 12, 11, 12, tzinfo=UTC)

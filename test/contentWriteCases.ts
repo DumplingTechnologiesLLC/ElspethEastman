@@ -1,3 +1,11 @@
+import {
+  toCurrentItem,
+  toBioChapter,
+  toAppearance,
+  toStreamClip,
+} from '../frontend/src/application/mappers/contentCollections';
+import { toMusicRelease } from '../frontend/src/application/mappers/contentMusic';
+import { toContentEntry } from '../frontend/src/application/mappers/contentEntry';
 import type { ContentRepository } from '../frontend/src/domain/ports/ContentRepository';
 import type { ContentResult } from '../frontend/src/domain/models/ContentResult';
 import {
@@ -116,14 +124,26 @@ export const cases = [
       page_id: '00000000-0000-4000-8000-000000000002',
       label: 'Canonical label',
       sort_order: 0,
+      revision: 'reviewed',
     },
     body: { label: 'Voice actor' },
     create: (r) => r.eyebrows.create(eyebrow),
     update: (r) =>
-      r.eyebrows.update('00000000-0000-4000-8000-000000000064', eyebrow),
+      r.eyebrows.update('00000000-0000-4000-8000-000000000064', {
+        ...eyebrow,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.eyebrows.update('00000000-0000-4000-8000-000000000064', {}),
-    remove: (r) => r.eyebrows.remove('00000000-0000-4000-8000-000000000064'),
+      r.eyebrows.update('00000000-0000-4000-8000-000000000064', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.eyebrows.remove({
+        ...eyebrow,
+        id: '00000000-0000-4000-8000-000000000064',
+        revision: 'reviewed',
+        sortOrder: 0,
+      }),
   },
   {
     name: 'trivia',
@@ -136,14 +156,26 @@ export const cases = [
       label: 'Since',
       value: '2012',
       sort_order: 0,
+      revision: 'reviewed',
     },
     body: { label: 'Since', value: '2012' },
     create: (r) => r.trivia.create(trivia),
     update: (r) =>
-      r.trivia.update('00000000-0000-4000-8000-000000000065', trivia),
+      r.trivia.update('00000000-0000-4000-8000-000000000065', {
+        ...trivia,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.trivia.update('00000000-0000-4000-8000-000000000065', {}),
-    remove: (r) => r.trivia.remove('00000000-0000-4000-8000-000000000065'),
+      r.trivia.update('00000000-0000-4000-8000-000000000065', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.trivia.remove({
+        ...trivia,
+        id: '00000000-0000-4000-8000-000000000065',
+        revision: 'reviewed',
+        sortOrder: 0,
+      }),
   },
   {
     name: 'entries',
@@ -163,10 +195,16 @@ export const cases = [
     },
     create: (r) => r.entries.create(entry),
     update: (r) =>
-      r.entries.update('00000000-0000-4000-8000-000000000028', entry),
+      r.entries.update('00000000-0000-4000-8000-000000000028', {
+        ...entry,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.entries.update('00000000-0000-4000-8000-000000000028', {}),
-    remove: (r) => r.entries.remove('00000000-0000-4000-8000-000000000028'),
+      r.entries.update('00000000-0000-4000-8000-000000000028', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.entries.remove(toContentEntry(anEntryDTO({ revision: 'reviewed' }))),
   },
   {
     name: 'releases',
@@ -185,10 +223,16 @@ export const cases = [
     },
     create: (r) => r.releases.create(release),
     update: (r) =>
-      r.releases.update('00000000-0000-4000-8000-000000000032', release),
+      r.releases.update('00000000-0000-4000-8000-000000000032', {
+        ...release,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.releases.update('00000000-0000-4000-8000-000000000032', {}),
-    remove: (r) => r.releases.remove('00000000-0000-4000-8000-000000000032'),
+      r.releases.update('00000000-0000-4000-8000-000000000032', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.releases.remove(toMusicRelease(aReleaseDTO({ revision: 'reviewed' }))),
   },
   {
     name: 'clips',
@@ -198,10 +242,17 @@ export const cases = [
     dto: aClipDTO(),
     body: { eyebrow: 'Game', title: 'Clip', category: 'Highlights', action },
     create: (r) => r.clips.create(clip),
-    update: (r) => r.clips.update('00000000-0000-4000-8000-00000000003c', clip),
+    update: (r) =>
+      r.clips.update('00000000-0000-4000-8000-00000000003c', {
+        ...clip,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.clips.update('00000000-0000-4000-8000-00000000003c', {}),
-    remove: (r) => r.clips.remove('00000000-0000-4000-8000-00000000003c'),
+      r.clips.update('00000000-0000-4000-8000-00000000003c', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.clips.remove(toStreamClip(aClipDTO({ revision: 'reviewed' }))),
   },
   {
     name: 'appearances',
@@ -212,10 +263,18 @@ export const cases = [
     body: { year: '2026', title: 'Panel', format: 'Panel', url: null },
     create: (r) => r.appearances.create(appearance),
     update: (r) =>
-      r.appearances.update('00000000-0000-4000-8000-000000000046', appearance),
+      r.appearances.update('00000000-0000-4000-8000-000000000046', {
+        ...appearance,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.appearances.update('00000000-0000-4000-8000-000000000046', {}),
-    remove: (r) => r.appearances.remove('00000000-0000-4000-8000-000000000046'),
+      r.appearances.update('00000000-0000-4000-8000-000000000046', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.appearances.remove(
+        toAppearance(anAppearanceDTO({ revision: 'reviewed' })),
+      ),
   },
   {
     name: 'chapters',
@@ -226,10 +285,16 @@ export const cases = [
     body: { eyebrow: 'Early years', heading: 'Beginning', body: 'Story' },
     create: (r) => r.chapters.create(chapter),
     update: (r) =>
-      r.chapters.update('00000000-0000-4000-8000-000000000050', chapter),
+      r.chapters.update('00000000-0000-4000-8000-000000000050', {
+        ...chapter,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.chapters.update('00000000-0000-4000-8000-000000000050', {}),
-    remove: (r) => r.chapters.remove('00000000-0000-4000-8000-000000000050'),
+      r.chapters.update('00000000-0000-4000-8000-000000000050', {
+        expectedRevision: 'reviewed',
+      }),
+    remove: (r) =>
+      r.chapters.remove(toBioChapter(aChapterDTO({ revision: 'reviewed' }))),
   },
   {
     name: 'current items',
@@ -245,10 +310,17 @@ export const cases = [
     },
     create: (r) => r.currentItems.create(current),
     update: (r) =>
-      r.currentItems.update('00000000-0000-4000-8000-00000000005a', current),
+      r.currentItems.update('00000000-0000-4000-8000-00000000005a', {
+        ...current,
+        expectedRevision: 'reviewed',
+      }),
     emptyUpdate: (r) =>
-      r.currentItems.update('00000000-0000-4000-8000-00000000005a', {}),
+      r.currentItems.update('00000000-0000-4000-8000-00000000005a', {
+        expectedRevision: 'reviewed',
+      }),
     remove: (r) =>
-      r.currentItems.remove('00000000-0000-4000-8000-00000000005a'),
+      r.currentItems.remove(
+        toCurrentItem(aCurrentItemDTO({ revision: 'reviewed' })),
+      ),
   },
 ] as const satisfies readonly CollectionCase[];

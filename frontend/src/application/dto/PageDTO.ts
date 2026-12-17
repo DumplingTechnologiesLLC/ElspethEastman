@@ -16,7 +16,7 @@ export interface KeyedPageScopeDTO extends PageScopeDTO {
   key: string;
 }
 export interface OrderedPageRecordDTO extends PageScopeDTO {
-  revision?: string;
+  revision: string;
   id: string;
   sort_order: number;
 }
@@ -27,5 +27,7 @@ export interface PageMetadataInputDTO {
   title?: string;
   slug?: string;
   primary_action?: LinkInputDTO | null;
+  expected_title?: string;
+  expected_slug?: string;
   expected_primary_action?: LinkInputDTO | null;
 }
