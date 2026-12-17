@@ -3,6 +3,7 @@ import { createServiceContainer } from '../composition/createServiceContainer';
 
 import type { Clock } from '../domain/ports/Clock';
 import { BrowserNavigation } from './BrowserNavigation';
+import { BrowserTabStorage } from './BrowserTabStorage';
 import { BrowserTokenStorage } from './BrowserTokenStorage';
 import { BrowserHttp } from './BrowserHttp';
 export const tokenKey = 'ElspethEastmanAuthToken';
@@ -23,7 +24,7 @@ export function browserServices(browser: Window) {
     )?.content,
   );
   return createServiceContainer({
-    draftStorage: browser.sessionStorage,
+    draftStorage: new BrowserTabStorage(browser),
     digestFile: async (file) => {
       const digest = await browser.crypto.subtle.digest(
         'SHA-256',

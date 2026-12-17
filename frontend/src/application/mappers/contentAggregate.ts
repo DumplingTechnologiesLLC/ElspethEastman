@@ -7,7 +7,7 @@ import type {
   PageContentDTO,
   SharedPageContentDTO,
 } from '../dto/PageContentDTO';
-import type { PageDTO, PageKindDTO } from '../dto/PageDTO';
+import type { PageDTO, PageKindDTO, PageScopeDTO } from '../dto/PageDTO';
 import { toContentEntry, toFeaturedItem } from './contentEntry';
 import {
   toAppearance,
@@ -20,15 +20,29 @@ import { toPage } from './contentPage';
 import type { DomainPageKind } from './contentPage';
 import { toEyebrow, toPageCopy, toPageImage, toTrivia } from './contentShared';
 
+function ownedRecord<T extends PageScopeDTO>(page: PageDTO, record: T): T {
+  if (!record.page_id || record.page_id !== page.id)
+    throw new Error('Page ownership mismatch');
+  return record;
+}
+
+function pageRows<T extends PageScopeDTO, R>(
+  page: PageDTO,
+  rows: readonly T[],
+  map: (row: T) => R,
+): R[] {
+  return rows.map((row) => map(ownedRecord(page, row)));
+}
+
 function shared<Kind extends PageKindDTO>(
   dto: SharedPageContentDTO<Kind>,
 ): SharedPageContent<DomainPageKind<Kind>> {
   return {
     page: toPage(dto.page),
-    copy: dto.copy.map(toPageCopy),
-    images: dto.images.map(toPageImage),
-    eyebrows: dto.eyebrows.map(toEyebrow),
-    trivia: dto.trivia.map(toTrivia),
+    copy: pageRows(dto.page, dto.copy, toPageCopy),
+    images: pageRows(dto.page, dto.images, toPageImage),
+    eyebrows: pageRows(dto.page, dto.eyebrows, toEyebrow),
+    trivia: pageRows(dto.page, dto.trivia, toTrivia),
   };
 }
 
@@ -45,38 +59,38 @@ export function toPageContent(dto: PageContentDTO): PageContent {
     return {
       ...shared(dto),
       kind: PageKind.Voiceover,
-      roles: dto.roles.map(toContentEntry),
-      feature: toFeaturedItem(dto.feature),
+      roles: pageRows(dto.page, dto.roles, toContentEntry),
+      feature: toFeaturedItem(ownedRecord(dto.page, dto.feature)),
     };
   if (hasKind(dto, 'music'))
     return {
       ...shared(dto),
       kind: PageKind.Music,
-      feature: toMusicFeature(dto.feature),
-      releases: dto.releases.map(toMusicRelease),
+      feature: toMusicFeature(ownedRecord(dto.page, dto.feature)),
+      releases: pageRows(dto.page, dto.releases, toMusicRelease),
     };
   if (hasKind(dto, 'streaming'))
     return {
       ...shared(dto),
       kind: PageKind.Streaming,
-      entries: dto.entries.map(toContentEntry),
-      clips: dto.clips.map(toStreamClip),
-      feature: toFeaturedItem(dto.feature),
+      entries: pageRows(dto.page, dto.entries, toContentEntry),
+      clips: pageRows(dto.page, dto.clips, toStreamClip),
+      feature: toFeaturedItem(ownedRecord(dto.page, dto.feature)),
     };
   if (hasKind(dto, 'press'))
     return {
       ...shared(dto),
       kind: PageKind.Press,
-      entries: dto.entries.map(toContentEntry),
-      appearances: dto.appearances.map(toAppearance),
-      feature: toFeaturedItem(dto.feature),
+      entries: pageRows(dto.page, dto.entries, toContentEntry),
+      appearances: pageRows(dto.page, dto.appearances, toAppearance),
+      feature: toFeaturedItem(ownedRecord(dto.page, dto.feature)),
     };
   if (hasKind(dto, 'bio'))
     return {
       ...shared(dto),
       kind: PageKind.Bio,
-      chapters: dto.chapters.map(toBioChapter),
-      currentItems: dto.current_items.map(toCurrentItem),
+      chapters: pageRows(dto.page, dto.chapters, toBioChapter),
+      currentItems: pageRows(dto.page, dto.current_items, toCurrentItem),
     };
   throw new Error('Unsupported page aggregate');
 }
