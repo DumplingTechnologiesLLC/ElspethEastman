@@ -1,8 +1,12 @@
+from uuid import UUID
+
 from django.http.response import HttpResponseBadRequest, HttpResponseForbidden
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
+from django.db import DatabaseError
 from django.db.models import Max
+from django.db import transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, get_object_or_404
@@ -18,7 +22,9 @@ from rest_framework import viewsets, status, mixins
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from core.contact_quota import QuotaExceeded, contact_client_key, reserve_contact_submission
 from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
+from core.mixins import validate_request_session
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
 from core.serializers import (
@@ -27,20 +33,26 @@ from core.serializers import (
 )
 
 import json
+import logging
 import re
+
+
+logger = logging.getLogger(__name__)
 
 
 def send_contact_email(contact):
     html_content = render_to_string('email.html', {'contact': contact})
     text_content = strip_tags(html_content)
 
-    send_mail(
+    sent = send_mail(
         f'Website Contact: {contact.name}',
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[settings.DEFAULT_TO_EMAIL],
         message=text_content, html_message=html_content
     )
 
+    if not sent:
+        return
     contact.sent = True
     contact.date_sent = timezone.now()
     contact.save()
@@ -53,14 +65,39 @@ class ContactViewSet(
     model = Contact
     serializer_class = ContactSerializer
     authentication_classes = []
+    MAX_BODY_BYTES = 64 * 1024
 
     def create(self, request, *args, **kwargs):
+        try:
+            body_size = int(request.META.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            return Response({'detail': 'Invalid request size.'}, status=status.HTTP_400_BAD_REQUEST)
+        if body_size > self.MAX_BODY_BYTES:
+            return Response({'detail': 'Contact form is too large.'}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
         serializer = self.get_serializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        contact = serializer.save()
-        send_contact_email(contact)
+        try:
+            contact, created = reserve_contact_submission(
+                contact_client_key(request), request.headers.get("Idempotency-Key"), serializer,
+            )
+        except QuotaExceeded as error:
+            return Response(
+                {'detail': 'Contact form limit reached. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={'Retry-After': str(error.retry_after)},
+            )
+        except DatabaseError:
+            logger.exception('Could not reserve a public contact submission')
+            return Response({'detail': 'Contact form is temporarily unavailable.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        # Release the quota lock before contacting the mail provider. Only
+        # the original request may send, even when delivery is still uncertain.
+        if created:
+            send_contact_email(contact)
+        if not contact.sent:
+            return Response({'detail': 'Delivery has not been confirmed.'}, status=status.HTTP_202_ACCEPTED)
         return Response({'message': "Success"})
 
     def list(self, request, *args, **kwargs):
@@ -135,18 +172,28 @@ class ProjectViewSet(
         return Project.objects.all().order_by('-uuid')
 
     @action(detail=False, methods=['PATCH'], name='Update a group of projects at once')
+    @transaction.atomic
     def batch_update(self, request):
-        # if not request.user.is_authenticated:
-        #     return Response({'message': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
+        if not isinstance(request.data, list):
+            return Response({'error': 'Submit a list of projects.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            project_ids = [UUID(str(item['id'])) for item in request.data]
+        except (KeyError, TypeError, ValueError):
+            return Response({'error': 'Each project must have a valid ID.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Lock rows in a stable order so deletion and overlapping batches cannot
+        # change the rows between validation and saving.
+        projects = self.get_queryset().select_for_update().filter(public_id__in=project_ids).order_by('pk')
+        projects_by_id = {project.public_id: project for project in projects}
         validated_serializers = []
-        for item in request.data:
-            try:
-                django_item = self.model.objects.get(public_id=item['id'])
-            except Project.DoesNotExist:
-                return Response({
-                    'error': f'An item with id "{django_item.get("id", None)}" called "{django_item.get("title", "Title not found")}" does not exist'},
-                    status=status.HTTP_404_NOT_FOUND)
-            serializer = self.get_serializer(django_item, data=item)
+        for item, project_id in zip(request.data, project_ids):
+            project = projects_by_id.get(project_id)
+            if project is None:
+                return Response(
+                    {'error': 'A project in this batch no longer exists.', 'id': item['id']},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            serializer = self.get_serializer(project, data=item)
             if not serializer.is_valid():
                 return Response({
                     'error': 'There was a problem with your submission.',
@@ -399,9 +446,4 @@ def logout_view(request):
 
 @ensure_csrf_cookie
 def session_view(request):
-    token = retrieve_request_db_token(request)
-    if token is None:
-        return JsonResponse({'isAuthenticated': False})
-    token.created = timezone.now()
-    token.save()
-    return JsonResponse({'isAuthenticated': True})
+    return JsonResponse({'isAuthenticated': validate_request_session(request, refresh=True)})
