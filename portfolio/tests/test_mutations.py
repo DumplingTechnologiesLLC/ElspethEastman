@@ -164,12 +164,27 @@ class ContentMutationTests(TestCase):
         replacement = MediaAsset.objects.create(file="seed/next.webp", width=200, height=300, mime_type="image/webp")
         slot = PageImage.objects.create(page=self.home, key="hero", asset=first, alt_text="Original")
         payload = {"page_id": str(self.home.public_id), "key": "hero", "image": {"asset_id": str(replacement.public_id), "alt_text": "New portrait", "caption": "In the studio"}}
-        response = self.send("patch", "/api/v2/pages/images/", payload)
+        endpoint = "/api/v2/pages/images/"
+        self.assert_invalid(self.send("patch", endpoint, payload), "revision")
+        original = self.client.get(f"/api/v2/pages/{self.home.public_id}/").json()["images"][0]
+        payload["revision"] = original["revision"]
+        response = self.send("patch", endpoint, payload)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["image"]["asset"]["id"], str(replacement.public_id))
         self.assertEqual(response.json()["image"]["caption"], "In the studio")
         slot.refresh_from_db()
+        self.assertNotEqual(response.json()["revision"], original["revision"])
         self.assertEqual(slot.asset_id, replacement.pk)
+        stale = {**payload, "image": {"asset_id": str(first.public_id), "alt_text": "Stale", "caption": ""}}
+        self.assertEqual(self.send("patch", endpoint, stale).status_code, 409)
+        slot.refresh_from_db()
+        self.assertEqual((slot.asset_id, slot.alt_text, slot.caption), (replacement.pk, "New portrait", "In the studio"))
+        payload["revision"] = response.json()["revision"]
+        newer = self.send("patch", endpoint, {**payload, "image": {**payload["image"], "caption": "Credit"}})
+        self.assertEqual(newer.status_code, 200)
+        self.assertNotEqual(newer.json()["revision"], payload["revision"])
+        self.assertEqual(self.send("patch", endpoint, payload).status_code, 409)
+        payload["revision"] = newer.json()["revision"]
         self.assertEqual(MediaAsset.objects.count(), 2)
         self.assertEqual(self.send("patch", "/api/v2/pages/images/", {**payload, "key": "new-slot"}).status_code, 404)
         self.assertEqual(self.send("patch", "/api/v2/pages/images/", {**payload, "image": {**payload["image"], "asset_id": '00000000-0000-4000-8000-0000000f423f'}}).status_code, 404)

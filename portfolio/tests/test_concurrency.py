@@ -73,7 +73,8 @@ class ContentConcurrencyTests(TransactionTestCase):
                    for title in ("First", "Second")]
         statuses = self.run_concurrently([
             ("patch", "/api/v2/content/features/",
-             {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id), "expected_item_id": None})
+             {"page_id": str(self.voice.public_id), "item_id": str(entry.public_id), "expected_item_id": None,
+              "target_revision": ContentEntrySerializer(entry).data["revision"]})
             for entry in entries
         ])
         self.assertEqual(statuses, [200, 409])
@@ -102,7 +103,10 @@ class ContentConcurrencyTests(TransactionTestCase):
         entry = ContentEntry.objects.create(page=stream, title="Stream", eyebrow="Game", description="Summary", asset=asset,
                                             alt_text="Stream", action_label="Watch", action_url="https://example.invalid/watch")
         statuses = self.run_concurrently([
-            ("patch", "/api/v2/content/features/", {"page_id": str(stream.public_id), "item_id": str(entry.public_id)}),
+            ("patch", "/api/v2/content/features/", {
+                "page_id": str(stream.public_id), "item_id": str(entry.public_id),
+                "target_revision": ContentEntrySerializer(entry).data["revision"],
+            }),
             ("patch", f"/api/v2/content/entries/{entry.public_id}/",
              {"revision": ContentEntrySerializer(entry).data["revision"], "image": None}),
         ])
