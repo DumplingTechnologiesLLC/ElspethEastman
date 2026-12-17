@@ -15,3 +15,6 @@ export interface CollectionOrderDTO extends PageScopeDTO {
   section: string | null;
   ordered_ids: string[];
 }
+export interface CollectionOrderInputDTO extends CollectionOrderDTO {
+  expected_ids: string[];
+}

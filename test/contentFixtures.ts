@@ -85,6 +85,7 @@ export function anEntryDTO(
   const entryId = overrides.id ?? '00000000-0000-4000-8000-000000000028';
   return {
     id: entryId,
+    revision: 'original-entry-revision',
     page_id: '00000000-0000-4000-8000-000000000002',
     title: 'Tristana',
     eyebrow: 'League of Legends',
@@ -118,6 +119,7 @@ export function aMusicFeatureDTO(
   overrides: Partial<MusicFeatureDTO> = {},
 ): MusicFeatureDTO {
   return {
+    revision: 'original-practice-revision',
     page_id: '00000000-0000-4000-8000-000000000003',
     eyebrow: 'Practice',
     title: 'Cello',
@@ -136,6 +138,7 @@ export function aReleaseDTO(
   overrides: Partial<MusicReleaseDTO> = {},
 ): MusicReleaseDTO {
   return {
+    revision: 'original-release-revision',
     id: '00000000-0000-4000-8000-000000000032',
     page_id: '00000000-0000-4000-8000-000000000003',
     year: '2014',
@@ -157,6 +160,7 @@ export function aClipDTO(
   overrides: Partial<StreamClipDTO> = {},
 ): StreamClipDTO {
   return {
+    revision: 'original-clip-revision',
     id: '00000000-0000-4000-8000-00000000003c',
     page_id: '00000000-0000-4000-8000-000000000004',
     eyebrow: 'Game',
@@ -175,6 +179,7 @@ export function anAppearanceDTO(
   overrides: Partial<AppearanceDTO> = {},
 ): AppearanceDTO {
   return {
+    revision: 'original-appearance-revision',
     id: '00000000-0000-4000-8000-000000000046',
     page_id: '00000000-0000-4000-8000-000000000005',
     year: '2026',
@@ -189,6 +194,7 @@ export function aChapterDTO(
   overrides: Partial<BioChapterDTO> = {},
 ): BioChapterDTO {
   return {
+    revision: 'original-chapter-revision',
     id: '00000000-0000-4000-8000-000000000050',
     page_id: '00000000-0000-4000-8000-000000000006',
     eyebrow: 'Early years',
@@ -202,6 +208,7 @@ export function aCurrentItemDTO(
   overrides: Partial<CurrentItemDTO> = {},
 ): CurrentItemDTO {
   return {
+    revision: 'original-current-revision',
     id: '00000000-0000-4000-8000-00000000005a',
     page_id: '00000000-0000-4000-8000-000000000006',
     eyebrow: 'Music',
@@ -219,7 +226,14 @@ export function sharedDTO<Kind extends PageKindDTO>(
   return {
     page,
     copy: [aCopyDTO({ page_id: page.id })],
-    images: [{ page_id: page.id, key: 'portrait', image: anImageUseDTO() }],
+    images: [
+      {
+        page_id: page.id,
+        key: 'portrait',
+        revision: 'portrait-revision',
+        image: anImageUseDTO(),
+      },
+    ],
     eyebrows: [
       {
         id: '00000000-0000-4000-8000-000000000064',
@@ -271,7 +285,12 @@ export function aStreamingDTO(
 ): StreamingContentDTO {
   return {
     ...sharedDTO('streaming'),
-    entries: [anEntryDTO({ page_id: '00000000-0000-4000-8000-000000000004' })],
+    entries: [
+      anEntryDTO({
+        page_id: '00000000-0000-4000-8000-000000000004',
+        is_featured: true,
+      }),
+    ],
     clips: [aClipDTO()],
     feature: {
       page_id: '00000000-0000-4000-8000-000000000004',
@@ -288,6 +307,7 @@ export function aPressDTO(
     entries: [
       anEntryDTO({
         page_id: '00000000-0000-4000-8000-000000000005',
+        is_featured: true,
         published_at: '2026-10-01T14:30:00Z',
         metadata: [
           {

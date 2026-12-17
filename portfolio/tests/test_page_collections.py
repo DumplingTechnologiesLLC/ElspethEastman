@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from portfolio.tests.base import EmptyPortfolioTestCase as TestCase
 from rest_framework.authtoken.models import Token
 
 from portfolio.models import Appearance, BioChapter, ContentEntry, ContentEntryMetadata, MediaAsset, Page, PageKind
@@ -148,7 +148,7 @@ class PageCollectionTests(TestCase):
         self.assertEqual(self.send("patch", endpoint, {"action": None}).status_code, 400)
         self.assertEqual(self.send("patch", endpoint, {"is_featured": True}).status_code, 400)
         self.assertEqual(ContentEntry.objects.filter(page=page, collection="entries").count(), 0)
-        feature = self.send("patch", "/api/v2/content/features/", {"page_id": str(page.public_id), "item_id": response.json()["id"]})
+        feature = self.send("patch", "/api/v2/content/features/", {"page_id": str(page.public_id), "item_id": response.json()["id"], "expected_item_id": None})
         self.assertEqual(feature.status_code, 404)
 
     def test_each_collection_reorders_only_within_its_own_page_kind(self):
@@ -157,8 +157,8 @@ class PageCollectionTests(TestCase):
                 page = self.pages[kind]
                 first = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
                 second = self.send("post", f"/api/v2/{endpoint}/", {"page_id": str(page.public_id), **fields}).json()
-                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "ordered_ids": [second["id"], first["id"]]}
-                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), order)
+                order = {"page_id": str(page.public_id), "collection": collection, "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
+                self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", order).json(), {key: value for key, value in order.items() if key != "expected_ids"})
                 self.assertEqual([str(value) for value in model.filter(page=page).values_list("public_id", flat=True)], [second["id"], first["id"]])
                 after = self.send("patch", f"/api/v2/{endpoint}/{first['id']}/", {"revision": first["revision"]})
                 self.assertEqual(after.json(), {**first, "sort_order": 1})
@@ -200,7 +200,7 @@ class PageCollectionTests(TestCase):
         entry = ContentEntry.objects.create(page=page, title="Recent stream", eyebrow="Game", description="Recent")
         clip = ContentEntry.objects.create(page=page, collection="stream_clips", title="Clip", eyebrow="Game")
         future = ContentEntry.objects.create(page=page, collection="future-highlights", title="Future", eyebrow="Game")
-        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None}
+        scope = {"page_id": str(page.public_id), "collection": "stream_clips", "section": None, "expected_ids": [str(clip.public_id)]}
         for ids in ([str(entry.public_id)], [str(clip.public_id), str(future.public_id)]):
             self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": ids}).status_code, 400)
         self.assertEqual(self.send("patch", "/api/v2/collections/reorder/", {**scope, "ordered_ids": [str(clip.public_id)]}).status_code, 200)
