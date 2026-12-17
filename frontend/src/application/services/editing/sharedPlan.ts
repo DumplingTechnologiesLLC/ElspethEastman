@@ -47,15 +47,29 @@ export function sharedPlan(
           const changed = (key: Key) =>
             value(draft, key) !== value(initial, key);
           const changes = {
-            ...(changed(Key.Title) ? { title: value(draft, Key.Title) } : {}),
+            ...(changed(Key.Title)
+              ? {
+                  title: {
+                    expected: content.page.title,
+                    value: value(draft, Key.Title),
+                  },
+                }
+              : {}),
             ...(content.kind !== PageKind.Home && changed(Key.Slug)
-              ? { slug: value(draft, Key.Slug) }
+              ? {
+                  slug: {
+                    expected: content.page.slug,
+                    value: value(draft, Key.Slug),
+                  },
+                }
               : {}),
             ...(hasAction &&
             (changed(Key.ActionLabel) || changed(Key.ActionUrl))
               ? {
-                  primaryAction: actionInput(draft),
-                  expectedPrimaryAction: actionInput(initial),
+                  primaryAction: {
+                    expected: actionInput(initial),
+                    value: actionInput(draft),
+                  },
                 }
               : {}),
           };
@@ -69,6 +83,9 @@ export function sharedPlan(
       const image = content.images.find((item) => item.key === target.key);
       if (image === undefined) return null;
       return {
+        responsiveImage:
+          (content.kind === PageKind.Home && image.key === 'hero') ||
+          (content.kind === PageKind.Bio && image.key === 'portrait'),
         draft: {
           ...emptyDraft('Page image', imageFields(image.image)),
           image: { asset: image.image.asset, required: true },
@@ -109,17 +126,19 @@ export function sharedPlan(
           ],
           copy !== null,
         ),
-        save: (draft) => {
+        save: (draft, intent) => {
           const input = {
             key,
             kind: kinds.find((kind) => kind === value(draft, Key.CopyKind))!,
             value: value(draft, Key.Value),
           };
           return copy === null
-            ? page.copy.create({ ...input, section: target.section })
+            ? page.copy.create({ ...input, section: target.section, ...intent })
             : page.copy.update({ ...input, expectedRevision: copy.revision });
         },
-        ...(copy === null ? {} : { remove: () => page.copy.remove(key) }),
+        ...(copy === null
+          ? {}
+          : { remove: () => page.copy.remove(key, copy.revision) }),
       };
     }
     case PageCollection.Eyebrows:

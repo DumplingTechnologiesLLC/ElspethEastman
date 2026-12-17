@@ -12,7 +12,8 @@ export interface ContentEditorController extends Readable<ContentEditorState> {
   addRow: () => void;
   changeRow: (key: string, field: 'label' | 'value', value: string) => void;
   removeRow: (key: string) => void;
-  upload: (file: File) => Promise<void>;
+  moveRow: (key: string, direction: -1 | 1) => void;
+  selectImage: (file: File) => void;
   removeImage: () => void;
   save: () => Promise<void>;
   confirmDelete: (confirm: boolean) => void;
