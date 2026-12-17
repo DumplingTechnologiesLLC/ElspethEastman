@@ -11,6 +11,8 @@ class MediaMime(models.TextChoices):
 class MediaAsset(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     file = models.FileField(upload_to="uploads/", max_length=300)
+    # Pixel width to the actual name returned by storage. Existing assets have no variants.
+    variants = models.JSONField(default=dict, db_default={}, editable=False)
     width = models.PositiveIntegerField()
     height = models.PositiveIntegerField()
     mime_type = models.CharField(max_length=20, choices=MediaMime.choices)

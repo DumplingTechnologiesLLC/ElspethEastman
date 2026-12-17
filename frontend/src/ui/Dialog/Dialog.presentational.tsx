@@ -3,15 +3,17 @@ import {
   useEffect,
   useId,
   useRef,
+  type ComponentProps,
   type MouseEvent,
   type ReactNode,
 } from 'react';
 import closeIcon from '../../assets/design/close.svg';
-import { IconButton } from '../Controls/Controls.presentational';
+import { Button, IconButton } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
 
 const css = stylex.create({
   dialog: {
+    boxSizing: 'border-box',
     width: 'calc(100% - 32px)',
     maxWidth: 568,
     maxHeight: 'calc(100dvh - 40px)',
@@ -71,6 +73,12 @@ function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
   );
 }
 
+// WebKit can skip buttons in the native Tab order unless explicitly included.
+// Keep the actions reachable so Tab reaches the dialog boundary in both directions.
+export function DialogButton(props: ComponentProps<typeof Button>) {
+  return <Button tabIndex={0} {...props} />;
+}
+
 export interface DialogProps {
   readonly title: string;
   readonly context: string;
@@ -105,6 +113,23 @@ export function Dialog({
       ref={ref}
       aria-labelledby={id}
       {...stylex.props(css.dialog)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
+          ':is(button, a[href], input:not([type="hidden"]), select, textarea, [tabindex]):not(:disabled, [tabindex="-1"])',
+        );
+        const controls = Array.from(nodes);
+        const index = controls.findIndex(
+          (node) => node === document.activeElement,
+        );
+        // Leave intermediate Tab stops (including native date/time segments)
+        // to the browser. Wrap at the boundary or recover a lost focus target.
+        const boundary = event.shiftKey ? 0 : controls.length - 1;
+        if (index >= 0 && index !== boundary) return;
+        event.preventDefault();
+        const next = event.shiftKey ? controls.at(-1) : controls[0];
+        (next ?? event.currentTarget).focus();
+      }}
       onCancel={(event) => {
         // Cancelling a nested file picker also bubbles a cancel event.
         if (event.target !== event.currentTarget) return;
@@ -135,6 +160,7 @@ export function Dialog({
           </div>
           <IconButton
             aria-label="Close editor"
+            tabIndex={0}
             disabled={!dismissible}
             onClick={onClose}
           >

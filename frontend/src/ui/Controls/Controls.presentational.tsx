@@ -13,6 +13,7 @@ import { tokens } from '../tokens.stylex';
 
 const css = stylex.create({
   button: {
+    boxSizing: 'border-box',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -74,7 +75,7 @@ const css = stylex.create({
     boxSizing: 'border-box',
     fontFamily: tokens.sans,
     fontSize: 16,
-    lineHeight: 1.4,
+    lineHeight: 1.15,
     color: tokens.foreground,
     backgroundColor: 'transparent',
     borderWidth: 0,
@@ -107,12 +108,17 @@ type ButtonProps = Omit<
 export function Button({
   variant = 'primary',
   type = 'button',
+  onClick,
   ...props
 }: ButtonProps) {
   return (
     <button
       {...props}
       type={type}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onClick?.(event);
+      }}
       {...stylex.props(
         css.button,
         variant === 'primary' ? css.primary : css.secondary,
@@ -123,12 +129,17 @@ export function Button({
 }
 export function IconButton({
   children,
+  onClick,
   ...props
 }: Omit<ButtonProps, 'variant'> & { 'aria-label': string }) {
   return (
     <button
       {...props}
       type="button"
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onClick?.(event);
+      }}
       {...stylex.props(css.button, css.secondary, css.icon)}
     >
       {children}
@@ -137,12 +148,13 @@ export function IconButton({
 }
 export function ActionLink({
   external = false,
+  icon,
   children,
   ...props
 }: Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
   'className' | 'style' | 'target' | 'rel'
-> & { external?: boolean }) {
+> & { external?: boolean; icon?: ReactNode }) {
   return (
     <a
       {...props}
@@ -151,7 +163,7 @@ export function ActionLink({
       rel={external ? 'noopener noreferrer' : undefined}
     >
       {children}
-      {external && <img src={externalIcon} alt="" />}
+      {icon ?? (external && <img src={externalIcon} alt="" />)}
     </a>
   );
 }
@@ -186,6 +198,8 @@ export interface FieldProps {
   readonly required?: boolean;
   readonly disabled?: boolean;
   readonly error?: string;
+  readonly placeholder?: string;
+  readonly name?: string;
 }
 const emptyOptions: readonly string[] = [];
 export function Field({
@@ -197,6 +211,8 @@ export function Field({
   required = false,
   disabled = false,
   error = '',
+  placeholder = '',
+  name = '',
 }: FieldProps) {
   const id = useId();
   const inputProps = {
@@ -204,6 +220,8 @@ export function Field({
     value,
     required,
     disabled,
+    placeholder,
+    name,
     'aria-invalid': error !== '',
     'aria-describedby': error === '' ? undefined : id + '-error',
     ...stylex.props(css.input, error !== '' && css.invalid),
@@ -217,7 +235,7 @@ export function Field({
       {kind === 'textarea' ? (
         <textarea
           {...inputProps}
-          rows={3}
+          rows={2}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
       ) : kind === 'select' ? (

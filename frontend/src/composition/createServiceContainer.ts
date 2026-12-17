@@ -1,15 +1,12 @@
 import { ApiService } from '../application/services/ApiService';
 import { ContactService } from '../application/services/ContactService';
-import { ExperienceService } from '../application/services/ExperienceService';
-import { FooterService } from '../application/services/FooterService';
 import { UIAlertService } from '../application/services/UIAlertService';
-import { ProjectsService } from '../application/services/ProjectsService';
 import { SessionService } from '../application/services/SessionService';
-import { SkillsService } from '../application/services/SkillsService';
 import { SiteService } from '../application/services/SiteService';
 import { HttpContentRepository } from '../platform/HttpContentRepository';
 import { PageService } from '../application/services/PageService';
 import { MediaService } from '../application/services/MediaService';
+import { DraftRecoveryService } from '../application/services/DraftRecoveryService';
 import { ContentEditorService } from '../application/services/ContentEditorService';
 import { planForPage } from '../application/services/editing/planForPage';
 import type { ContentEditorController } from '../domain/ports/ContentEditorController';
@@ -18,6 +15,7 @@ import type { PageController } from '../domain/ports/PageController';
 import type { ServiceContainer } from './ServiceContainer';
 import type { ServiceDependencies } from './ServiceDependencies';
 export function createServiceContainer({
+  draftStorage,
   digestFile,
   maxUploadBytes,
   http,
@@ -25,19 +23,25 @@ export function createServiceContainer({
   identifiers,
   navigation,
   clock,
-  confirm,
 }: ServiceDependencies): ServiceContainer {
   const notifications = new UIAlertService(clock);
   const api = new ApiService(http, notifications);
+  const recovery = new DraftRecoveryService(draftStorage);
   const session = new SessionService(
     http,
     tokens,
     navigation,
     notifications,
     clock,
+    recovery,
   );
   const repository = new HttpContentRepository(http);
-  const site = new SiteService(repository, session, notifications);
+  const site = new SiteService(
+    repository,
+    session,
+    notifications,
+    new Date(clock.now()).getFullYear(),
+  );
   const pages = new Map<PageId, PageController>();
   const editors = new Map<PageId, ContentEditorController>();
   const media = new MediaService(
@@ -58,33 +62,35 @@ export function createServiceContainer({
   return {
     notifications,
     session,
+    recovery,
     site,
     media,
     page: pageFor,
     editor: (pageId) => {
       let editor = editors.get(pageId);
       if (editor === undefined) {
-        editor = new ContentEditorService(
+        const service = new ContentEditorService(
           (target) => planForPage(pageFor(pageId), target, identifiers),
           media,
           notifications,
           identifiers,
         );
+        service.subscribe(() => {
+          const pending = service.pendingEdit;
+          navigation.setPendingEdit(pending);
+          if (pending !== 'saving')
+            recovery.record(
+              pending && session.getSnapshot().authenticated
+                ? service.getSnapshot().draft
+                : null,
+            );
+        });
+        editor = service;
         editors.set(pageId, editor);
       }
       return editor;
     },
-    contact: new ContactService(api, notifications),
-    skills: (editor) => new SkillsService(api, notifications, editor),
-    projects: (mode) => new ProjectsService(api, notifications, confirm, mode),
-    experience: () =>
-      new ExperienceService(
-        api,
-        notifications,
-        confirm,
-        new Date(clock.now()).getFullYear(),
-      ),
-    footer: () => new FooterService(api, notifications, confirm),
+    contact: new ContactService(api, notifications, identifiers),
     dispose: () => notifications.dispose(),
   };
 }

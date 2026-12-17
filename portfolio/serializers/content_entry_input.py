@@ -2,11 +2,11 @@ from datetime import timezone as datetime_timezone
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from rest_framework import serializers, status
-from rest_framework.exceptions import APIException
+from rest_framework import serializers
 
 from portfolio.serializers.content_entry import ContentEntrySerializer
 from portfolio.serializers.image_input import ImageUseInputSerializer
+from portfolio.serializers.revisions import RevisionedUpdateSerializer
 from portfolio.serializers.input import CompleteInputSerializer, LinkInputSerializer, PageScopeSerializer, StrictInputSerializer
 from portfolio.services.content_entries import save_entry, validate_entry
 
@@ -51,27 +51,8 @@ class ContentEntryInputSerializer(StrictInputSerializer):
         return data
 
 
-class EntryConflict(APIException):
-    status_code = status.HTTP_409_CONFLICT
-    default_detail = (
-        "This entry changed since you opened it. Your changes were not saved. "
-        "Copy your edits, then refresh the page to see the latest version."
-    )
-    default_code = "entry_conflict"
-
-
-class ContentEntryPatchSerializer(ContentEntryInputSerializer):
-    revision = serializers.CharField(max_length=64)
-
-    def validate(self, data):
-        # The detail view reloads the entry under the page lock before validation.
-        # DRF skips required fields for partial updates, including the revision.
-        revision = data.pop("revision", None)
-        if revision is None:
-            raise serializers.ValidationError({"revision": "Supply the revision you edited."})
-        if revision != ContentEntrySerializer(self.instance).data["revision"]:
-            raise EntryConflict()
-        return super().validate(data)
+class ContentEntryPatchSerializer(RevisionedUpdateSerializer, ContentEntryInputSerializer):
+    snapshot_serializer = ContentEntrySerializer
 
     def update(self, instance, validated_data):
         return save_entry(self.context["page"], instance, validated_data)

@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from portfolio.tests.base import EmptyPortfolioTestCase as TestCase
 from rest_framework.authtoken.models import Token
 
 from portfolio.models import Appearance, BioChapter, ContentEntry, ContentEntryMetadata, MediaAsset, Page, PageKind
@@ -148,7 +148,7 @@ class PageCollectionTests(TestCase):
         self.assertEqual(self.send("patch", endpoint, {"action": None}).status_code, 400)
         self.assertEqual(self.send("patch", endpoint, {"is_featured": True}).status_code, 400)
         self.assertEqual(ContentEntry.objects.filter(page=page, collection="entries").count(), 0)
-        feature = self.send("patch", "/api/v2/content/features/", {"page_id": str(page.public_id), "item_id": response.json()["id"]})
+        feature = self.send("patch", "/api/v2/content/features/", {"page_id": str(page.public_id), "item_id": response.json()["id"], "expected_item_id": None})
         self.assertEqual(feature.status_code, 404)
 
     def test_each_collection_reorders_only_within_its_own_page_kind(self):

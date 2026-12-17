@@ -30,7 +30,6 @@ const collections = {
 export function toStreamClip(dto: StreamClipDTO): StreamClip {
   return {
     ...toOrderedPageRecord(dto),
-    revision: dto.revision,
     eyebrow: dto.eyebrow,
     title: dto.title,
     category: dto.category,
@@ -40,7 +39,6 @@ export function toStreamClip(dto: StreamClipDTO): StreamClip {
 export function toAppearance(dto: AppearanceDTO): Appearance {
   return {
     ...toOrderedPageRecord(dto),
-    revision: dto.revision,
     year: dto.year,
     title: dto.title,
     format: dto.format,
@@ -50,7 +48,6 @@ export function toAppearance(dto: AppearanceDTO): Appearance {
 export function toBioChapter(dto: BioChapterDTO): BioChapter {
   return {
     ...toOrderedPageRecord(dto),
-    revision: dto.revision,
     eyebrow: dto.eyebrow,
     heading: dto.heading,
     body: dto.body,
@@ -59,7 +56,6 @@ export function toBioChapter(dto: BioChapterDTO): BioChapter {
 export function toCurrentItem(dto: CurrentItemDTO): CurrentItem {
   return {
     ...toOrderedPageRecord(dto),
-    revision: dto.revision,
     eyebrow: dto.eyebrow,
     title: dto.title,
     description: dto.description,

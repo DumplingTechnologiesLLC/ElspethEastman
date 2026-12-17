@@ -7,11 +7,11 @@ import warnings
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db import transaction
 from PIL import Image, ImageCms, ImageOps
 from rest_framework.exceptions import ValidationError
 
 from portfolio.models import MediaAsset, MediaMime
+from portfolio.services.responsive_images import image_variants
 
 
 IMAGE_FORMATS = {
@@ -32,6 +32,7 @@ class PreparedImage:
     height: int
     mime_type: str
     extension: str
+    variants: dict[str, bytes]
 
 
 def check_dimensions(width, height):
@@ -124,7 +125,7 @@ def decode_webp(upload):
         return ImageOps.exif_transpose(source)
 
 
-def prepare_upload(upload):
+def prepare_upload(upload, *, responsive=False):
     if upload.size > settings.MEDIA_UPLOAD_MAX_BYTES:
         raise ValidationError({"file": "This image exceeds the upload size limit. Export a smaller image and try again."})
     try:
@@ -144,7 +145,8 @@ def prepare_upload(upload):
                 encode_image(image, image_format, encoding_options, output)
             if output.tell() > settings.MEDIA_UPLOAD_MAX_BYTES:
                 raise ValidationError({"file": "The processed image exceeds the storage size limit. Resize it or export it in a smaller format and try again."})
-            return PreparedImage(output.getvalue(), width, height, mime_type, extension)
+            variants = image_variants(output) if responsive else {}
+            return PreparedImage(output.getvalue(), width, height, mime_type, extension, variants)
     except (Image.DecompressionBombWarning, Image.DecompressionBombError) as error:
         raise ValidationError({"file": DIMENSION_ERROR}) from error
     except ImageCms.PyCMSError as error:
@@ -155,14 +157,15 @@ def prepare_upload(upload):
         upload.seek(0)
 
 
-def store_upload(prepared, credit, source_url):
+def store_upload(prepared, credit, source_url, *, rollback):
     asset = MediaAsset(width=prepared.width, height=prepared.height, mime_type=prepared.mime_type,
                        credit=credit, source_url=source_url)
     asset.file.save(f"{uuid4().hex}.{prepared.extension}", ContentFile(prepared.content), save=False)
-    try:
-        with transaction.atomic():
-            asset.save()
-    except Exception:
-        asset.file.delete(save=False)
-        raise
+    rollback.callback(asset.file.delete, save=False)
+    storage = asset.file.storage
+    for width, content in prepared.variants.items():
+        name = storage.save(f"uploads/{uuid4().hex}.webp", ContentFile(content))
+        rollback.callback(storage.delete, name)
+        asset.variants[width] = name
+    asset.save()
     return asset
