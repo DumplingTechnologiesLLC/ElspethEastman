@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 export function revision(
   environment: NodeJS.ProcessEnv,
@@ -13,19 +14,13 @@ export function revision(
 export function deploymentArtifacts(): Plugin {
   return {
     name: 'django-deployment-artifacts',
+    // Hash the CSS after StyleX has added its generated rules.
+    enforce: 'post',
     transformIndexHtml: {
       order: 'post',
       handler(html, context) {
         if (!context.bundle) return html.replace('{% csrf_token %}', '');
-        if (!html.includes('/static/media/hero2.84ac3292.webp')) return html;
-        const hero = Object.values(context.bundle).find(
-          (item) => item.type === 'asset' && item.names.includes('hero2.webp'),
-        );
-        if (!hero) throw new Error('Missing hero image for page metadata');
-        return html.replaceAll(
-          '/static/media/hero2.84ac3292.webp',
-          `/${hero.fileName}`,
-        );
+        return html;
       },
     },
     generateBundle(_options, bundle) {
@@ -38,6 +33,15 @@ export function deploymentArtifacts(): Plugin {
         fileName: 'asset-manifest.json',
         source: JSON.stringify({ files: { 'main.js': `/${entry.fileName}` } }),
       });
+      const sha256: Record<string, string> = {};
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk' || item.fileName.endsWith('.css')) {
+          const bytes = item.type === 'chunk' ? item.code : item.source;
+          sha256['/' + item.fileName] = createHash('sha256')
+            .update(bytes)
+            .digest('hex');
+        }
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'static/revision.json',
@@ -47,6 +51,8 @@ export function deploymentArtifacts(): Plugin {
               encoding: 'utf8',
             }).trim(),
           ),
+          entry: '/' + entry.fileName,
+          sha256,
         }),
       });
     },

@@ -24,6 +24,10 @@ export interface ContentEntryDTO extends OrderedPageRecordDTO {
 export interface FeaturedItemDTO extends PageScopeDTO {
   item_id: string | null;
 }
+export interface FeaturedItemInputDTO extends FeaturedItemDTO {
+  target_revision: string | null;
+  expected_item_id: string | null;
+}
 export interface EntryMetadataInputDTO {
   key: string;
   label: string;
