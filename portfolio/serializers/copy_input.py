@@ -29,5 +29,6 @@ class CopyCreateSerializer(KeyedScopeSerializer):
 
 
 class CopyPatchSerializer(KeyedScopeSerializer):
+    revision = serializers.CharField(max_length=64)
     kind = serializers.ChoiceField(choices=CopyKind.choices, required=False)
     value = serializers.CharField(required=False)
