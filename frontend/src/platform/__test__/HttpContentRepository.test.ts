@@ -55,7 +55,7 @@ it.each(cases)(
     expect(request).toHaveBeenLastCalledWith(
       `${testCase.path}${testCase.id}/`,
       'PATCH',
-      testCase.body,
+      { ...testCase.body, revision: 'reviewed' },
       true,
       'content',
     );
@@ -64,7 +64,7 @@ it.each(cases)(
     expect(request).toHaveBeenLastCalledWith(
       `${testCase.path}${testCase.id}/`,
       'PATCH',
-      {},
+      { revision: 'reviewed' },
       true,
       'content',
     );
@@ -74,11 +74,13 @@ it.each(cases)(
       value: undefined,
     });
     expect(request).toHaveBeenLastCalledWith(
-      `${testCase.path}${testCase.id}/`,
+      `${testCase.path}${testCase.id}/` +
+        (testCase.name === 'entries' ? '?expected_featured=false' : ''),
       'DELETE',
       undefined,
       true,
       'content',
+      { expectedRevision: 'reviewed' },
     );
   },
 );
@@ -126,24 +128,31 @@ it('keeps metadata omission and explicit CTA clearing distinct', async () => {
   const { request, repository } = fixture();
   request.mockResolvedValue({ status: 200, data: aPageDTO('voiceover') });
   await repository.metadata('00000000-0000-4000-8000-000000000002', {
-    title: 'Characters',
-    slug: 'characters',
-    primaryAction: action,
+    title: { expected: 'Voiceover', value: 'Characters' },
+    slug: { expected: 'voiceover', value: 'characters' },
+    primaryAction: { expected: null, value: action },
   });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/00000000-0000-4000-8000-000000000002/',
     'PATCH',
-    { title: 'Characters', slug: 'characters', primary_action: action },
+    {
+      title: 'Characters',
+      expected_title: 'Voiceover',
+      expected_slug: 'voiceover',
+      expected_primary_action: null,
+      slug: 'characters',
+      primary_action: action,
+    },
     true,
     'content',
   );
   await repository.metadata('00000000-0000-4000-8000-000000000002', {
-    primaryAction: null,
+    primaryAction: { value: null, expected: action },
   });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/00000000-0000-4000-8000-000000000002/',
     'PATCH',
-    { primary_action: null },
+    { primary_action: null, expected_primary_action: action },
     true,
     'content',
   );
@@ -183,13 +192,14 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
     true,
     'content',
   );
-  await repository.copy.update(input);
+  await repository.copy.update({ ...input, expectedRevision: 'copy' });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/copy/',
     'PATCH',
     {
       page_id: '00000000-0000-4000-8000-000000000001',
       key: 'intro',
+      revision: 'copy',
       kind: 'body',
       value: 'Text',
     },
@@ -199,20 +209,28 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
   await repository.copy.update({
     pageId: '00000000-0000-4000-8000-000000000001',
     key: 'intro',
+    expectedRevision: 'copy',
   });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/copy/',
     'PATCH',
-    { page_id: '00000000-0000-4000-8000-000000000001', key: 'intro' },
+    {
+      page_id: '00000000-0000-4000-8000-000000000001',
+      key: 'intro',
+      revision: 'copy',
+    },
     true,
     'content',
   );
   request.mockResolvedValueOnce({ status: 204, data: null });
   expect(
-    await repository.copy.remove({
-      pageId: '00000000-0000-4000-8000-000000000001',
-      key: 'intro & more',
-    }),
+    await repository.copy.remove(
+      {
+        pageId: '00000000-0000-4000-8000-000000000001',
+        key: 'intro & more',
+      },
+      'copy',
+    ),
   ).toEqual({ ok: true, value: undefined });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/copy/?page_id=00000000-0000-4000-8000-000000000001&key=intro+%26+more',
@@ -220,6 +238,7 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
     undefined,
     true,
     'content',
+    { expectedRevision: 'copy' },
   );
   request.mockResolvedValueOnce({ status: 200, data: aHomeDTO().images[0] });
   await repository.image({
@@ -293,6 +312,7 @@ it('retains explicit null values in entry and current-work updates', async () =>
     data: anEntryDTO({ image: null, action: null }),
   });
   await repository.entries.update('00000000-0000-4000-8000-000000000028', {
+    expectedRevision: 'original',
     image: null,
     action: null,
     metadata: [],
@@ -303,6 +323,7 @@ it('retains explicit null values in entry and current-work updates', async () =>
     '/api/v2/content/entries/00000000-0000-4000-8000-000000000028/',
     'PATCH',
     {
+      revision: 'original',
       image: null,
       action: null,
       metadata: [],
@@ -314,12 +335,13 @@ it('retains explicit null values in entry and current-work updates', async () =>
   );
   request.mockResolvedValueOnce({ status: 200, data: aCurrentItemDTO() });
   await repository.currentItems.update('00000000-0000-4000-8000-00000000005a', {
+    expectedRevision: 'original',
     link: null,
   });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/bio/current/00000000-0000-4000-8000-00000000005a/',
     'PATCH',
-    { link: null },
+    { revision: 'original', link: null },
     true,
     'content',
   );
@@ -530,7 +552,13 @@ it('normalizes rejected transport and unreadable success bodies without losing a
   });
   request.mockResolvedValueOnce({ status: 403, data: { detail: 'Forbidden' } });
   expect(
-    await repository.eyebrows.remove('00000000-0000-4000-8000-000000000064'),
+    await repository.eyebrows.remove({
+      id: 'row',
+      pageId: 'page',
+      sortOrder: 0,
+      label: 'Label',
+      revision: 'reviewed',
+    }),
   ).toEqual({
     ok: false,
     error: { status: 403, detail: 'Forbidden', fields: {} },
@@ -572,7 +600,13 @@ it('keeps revision conditions and creation keys out of content payloads', async 
     idempotencyKey,
   });
   expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
-  await repository.eyebrows.remove('row', expectedRevision);
+  await repository.eyebrows.remove({
+    id: 'row',
+    pageId,
+    sortOrder: 0,
+    label: 'Label',
+    revision: expectedRevision,
+  });
   expect(request).toHaveBeenLastCalledWith(
     '/api/v2/pages/eyebrows/row/',
     'DELETE',

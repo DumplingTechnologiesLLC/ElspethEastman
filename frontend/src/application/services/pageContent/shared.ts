@@ -6,8 +6,12 @@ import type { PageImage } from '../../../domain/models/PageImage';
 export function upsertRecord<T extends OrderedPageRecord>(
   rows: readonly T[],
   value: T,
-): readonly T[] {
+): readonly T[] | null {
   const position = rows.findIndex((row) => row.id === value.id);
+  // Editing a row never moves it. A changed position means a concurrent
+  // reorder also moved siblings the response cannot describe.
+  if (position !== -1 && rows[position]!.sortOrder !== value.sortOrder)
+    return null;
   const canonical = [...rows];
   if (position === -1) canonical.push(value);
   else canonical[position] = value;
@@ -28,7 +32,7 @@ export function withMetadata<T extends PageContent>(content: T, page: Page): T {
 export function withCopy<T extends PageContent>(
   content: T,
   block: PageCopy,
-): T {
+): T | null {
   if (block.pageId !== content.page.id) return content;
   const byId = content.copy.find((row) => row.id === block.id);
   const byKey = content.copy.find((row) => row.key === block.key);
@@ -38,7 +42,8 @@ export function withCopy<T extends PageContent>(
   )
     return content;
   if (byKey !== undefined && byKey.id !== block.id) return content;
-  return { ...content, copy: upsertRecord(content.copy, block) };
+  const copy = upsertRecord(content.copy, block);
+  return copy === null ? null : { ...content, copy };
 }
 export function withoutCopy<T extends PageContent>(content: T, key: string): T {
   return content.copy.some((row) => row.key === key)

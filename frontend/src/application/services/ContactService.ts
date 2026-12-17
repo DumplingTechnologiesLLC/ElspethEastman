@@ -14,10 +14,8 @@ export class ContactService extends Store<ContactState> implements Contact {
     private notifications: UIAlerts,
     private identifiers: IdentifierSource,
   ) {
-    super({ draft: blank(), errors: {}, open: false, submitting: false });
+    super({ draft: blank(), errors: {}, submitting: false });
   }
-  show = (open: boolean) =>
-    this.patch(open ? { open } : { open, draft: blank(), errors: {} });
   change = (key: keyof ContactDraft, value: string) => {
     const { draft, errors } = this.getSnapshot();
     if (value !== draft[key]) this.submissionKey = undefined;

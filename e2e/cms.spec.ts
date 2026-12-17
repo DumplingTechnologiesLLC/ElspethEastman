@@ -1031,6 +1031,67 @@ const promote = (tab: Page, name: string, status = 200) =>
     status,
   );
 
+it('preserves a new feature when a stale tab confirms deletion', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/voiceover');
+  const other = await context.newPage();
+  await login(other, false, '/cms/voiceover');
+  const initial = await aggregate(page, 'voiceover');
+  if (!('roles' in initial)) throw new Error('Expected voiceover roles');
+  const role = initial.roles.find((row) => row.title === 'Cadence')!;
+  await page
+    .getByRole('button', { name: 'Delete Cadence', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('region', { name: 'Confirm deletion' }),
+  ).toBeVisible();
+  await promote(other, role.title);
+  await actionResponse(
+    page,
+    'DELETE',
+    '/api/v2/content/entries/' + role.id + '/',
+    () => dialog.getByRole('button', { name: 'Delete permanently' }).click(),
+    412,
+  );
+  await expect(dialog.getByRole('alert')).toContainText(
+    'featured status changed',
+  );
+  expect(await aggregate(other, 'voiceover')).toMatchObject({
+    feature: { item_id: role.id },
+  });
+  await other.close();
+});
+
+it('reads the complete release order when a saved edit comes back in a different position', async ({
+  page,
+  context,
+}) => {
+  await login(page, false, '/cms/music');
+  const other = await context.newPage();
+  await login(other, false, '/cms/music');
+  const initial = await aggregate(page, 'music');
+  if (!('releases' in initial)) throw new Error('Expected music releases');
+  const [a, b, c, d, ...rest] = initial.releases;
+  await page
+    .getByRole('button', { name: 'Edit ' + b!.title, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await fill(dialog, { Title: 'Edited release' });
+  await moveUp(other, b!.title, 200);
+  await publish(page, dialog, 'PATCH', '/api/v2/music/releases/' + b!.id + '/');
+  await expect(
+    page.getByRole('button', { name: 'Move Edited release up', exact: true }),
+  ).toBeDisabled();
+  await moveUp(page, d!.title, 200);
+  const saved = await aggregate(page, 'music');
+  expect('releases' in saved && saved.releases.map((row) => row.id)).toEqual(
+    [b, a, d, c, ...rest].map((row) => row!.id),
+  );
+});
+
 it('preserves an earlier move when a second tab submits a stale list', async ({
   page,
   context,
@@ -1086,9 +1147,13 @@ it.each(['Edit', 'Delete'] as const)((command) =>
         path,
         () =>
           dialog.getByRole('button', { name: 'Delete permanently' }).click(),
-        204,
+        412,
       );
-      await expect(dialog).toHaveCount(0);
+      await expect(dialog.getByRole('alert')).toContainText(
+        'featured status changed',
+      );
+      await page.reload();
+      await remove(page, previous.title, path);
     }
     await expect(
       page.getByRole('button', { name: 'Open Cadence', exact: true }),
@@ -1125,13 +1190,27 @@ it.each([
   {
     kind: 'voiceover',
     control: 'Page settings',
+    draft: /^Navigation title/,
+    fresh: /^Navigation title/,
+    value: 'New title',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
+    draft: /^URL slug/,
+    fresh: /^URL slug/,
+    value: 'new-route',
+  },
+  {
+    kind: 'voiceover',
+    control: 'Page settings',
     draft: /^Action label/,
     fresh: /^Action URL/,
     value: 'https://example.invalid/new-reel',
   },
 ] as const)((item) =>
   it(
-    'protects concurrent edits in ' + item.control,
+    'protects concurrent edits in ' + item.control + ' ' + item.draft.source,
     async ({ page, context }) => {
       const path = item.kind === 'home' ? '/cms' : '/cms/' + item.kind;
       await login(page, false, path);
@@ -1146,7 +1225,7 @@ it.each([
           .first()
           .click();
       const stale = page.getByRole('dialog');
-      await stale.getByLabel(item.draft).fill('Draft from the first tab');
+      await stale.getByLabel(item.draft).fill('draft-from-the-first-tab');
       await other.getByRole('dialog').getByLabel(item.fresh).fill(item.value);
       const saved = await submitSharedChange(other);
       expect(saved.status()).toBe(200);
@@ -1156,8 +1235,22 @@ it.each([
         'changed since you opened it',
       );
       await expect(stale.getByLabel(item.draft)).toHaveValue(
-        'Draft from the first tab',
+        'draft-from-the-first-tab',
       );
+      if (item.fresh.test('URL slug')) {
+        await expect(other).toHaveURL('/cms/' + item.value);
+        expect((await page.request.get('/' + item.value)).status()).toBe(200);
+        await expect(page).toHaveURL('/cms/' + item.value);
+        page.once('dialog', (dialog) => dialog.accept());
+        expect((await page.reload())?.status()).toBe(200);
+        await expect(
+          page.getByRole('button', { name: 'Edit Tristana', exact: true }),
+        ).toBeVisible();
+        await page.getByText('Recover draft text from this tab').click();
+        await expect(
+          page.getByRole('textbox', { name: 'Recovered draft text' }),
+        ).toHaveValue(/draft-from-the-first-tab/);
+      }
       await other.reload();
       await other
         .getByRole('button', {
@@ -1173,6 +1266,45 @@ it.each([
     },
   ),
 );
+
+it('keeps a conflicting draft on its original page when another page takes the old URL', async ({
+  page,
+  context,
+}) => {
+  const voice = await aggregate(page, 'voiceover');
+  if (!('roles' in voice)) throw new Error('Expected voiceover roles');
+  const suffix = '?role=' + voice.roles[0]!.id + '#roles';
+  await login(page, false, '/cms/voiceover' + suffix);
+  await page
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  const draft = page.getByRole('dialog');
+  await fill(draft, { 'URL slug': 'my-roles' });
+  await renameVoiceoverInAnotherTab(page);
+  const other = await context.newPage();
+  await login(other, false, '/cms/press');
+  await other
+    .getByRole('button', { name: 'Page settings', exact: true })
+    .click();
+  await fill(other.getByRole('dialog'), { 'URL slug': 'voiceover' });
+  expect((await submitSharedChange(other)).status()).toBe(200);
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(draft.getByLabel(/^URL slug/)).toHaveValue('my-roles');
+  // The same draft still carries the original precondition.
+  expect((await submitSharedChange(page)).status()).toBe(409);
+  page.once('dialog', (dialog) => dialog.accept());
+  expect((await page.reload())?.status()).toBe(200);
+  await expect(page).toHaveURL('/cms/characters' + suffix);
+  await expect(
+    page.getByRole('button', { name: 'Close detail' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Recover draft text from this tab'),
+  ).toBeVisible();
+  expect((await aggregate(page, 'voiceover')).page.slug).toBe('characters');
+  expect((await aggregate(page, 'press')).page.slug).toBe('voiceover');
+});
 
 async function submitSharedChange(tab: Page) {
   const pending = tab.waitForResponse(
@@ -1572,13 +1704,17 @@ it.each(['PATCH', 'DELETE'] as const)((method) =>
     const hold = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    await page.route('**' + path, async (route) => {
-      if (route.request().method() === method) await hold;
-      await route.continue();
-    });
+    await page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        if (route.request().method() === method) await hold;
+        await route.continue();
+      },
+    );
     const completed = page.waitForResponse(
       (response) =>
-        response.request().method() === method && response.url().endsWith(path),
+        response.request().method() === method &&
+        new URL(response.url()).pathname === path,
     );
     try {
       await dialog

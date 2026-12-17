@@ -59,7 +59,7 @@ class ContentEntryTests(TestCase):
         self.assertEqual(self.send("delete", endpoint).status_code, 412)
         self.assertTrue(ContentEntry.objects.filter(public_id=role["id"]).exists())
         self.headers["HTTP_IF_MATCH"] = f'"{cleared["revision"]}"'
-        deleted = self.send("delete", endpoint)
+        deleted = self.send("delete", endpoint + "?expected_featured=false")
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
         self.assertFalse(ContentEntry.objects.filter(public_id=role["id"]).exists())

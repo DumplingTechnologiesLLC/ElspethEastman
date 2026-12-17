@@ -8,7 +8,8 @@ from portfolio.serializers.input import parse_page_scope
 from portfolio.serializers.music import MusicFeatureSerializer, MusicReleaseSerializer
 from portfolio.serializers.music_input import MusicFeatureInputSerializer, MusicReleaseCreateSerializer, MusicReleasePatchSerializer
 from portfolio.services.music import require_music_page, save_music_feature, save_music_release
-from portfolio.services.ownership import locked_page, require_delete_revision
+from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 
 
 class MusicFeatureAPIView(ContentAPIView):

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 import json
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -6,6 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from core.models import Contact, Experience
+from portfolio.models import Appearance, Page, PageKind
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -50,7 +52,7 @@ class DeploymentRegressionTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Token.objects.filter(pk=token.pk).exists())
 
-    def test_login_write_and_logout(self):
+    def test_legacy_login_can_publish_only_through_the_current_cms_and_log_out(self):
         get_user_model().objects.create_user('ci-editor', password='ci-test-password')
         login = self.client.post('/api/session/login/', {'username': 'ci-editor', 'password': 'ci-test-password'})
         self.assertEqual(login.status_code, 200)
@@ -59,8 +61,14 @@ class DeploymentRegressionTests(TestCase):
             'credit': 'CI staging credit', 'category': Experience.VOICE_CREDITS,
             'year': 2026, 'tba': False,
         }, HTTP_AUTHORIZATION=f'Token {token}')
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(Experience.objects.filter(credit='CI staging credit').exists())
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(Experience.objects.filter(credit='CI staging credit').exists())
+        press = Page.objects.get(kind=PageKind.PRESS)
+        response = self.client.post('/api/v2/press/appearances/', {
+            'page_id': str(press.public_id), 'title': 'CI panel', 'year': '2026', 'format': 'Panel', 'url': None,
+        }, content_type='application/json', HTTP_AUTHORIZATION=f'Token {token}', HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(Appearance.objects.filter(page=press, title='CI panel').exists())
         logout = self.client.post('/api/session/logout/', HTTP_AUTHORIZATION=f'Token {token}')
         self.assertEqual(logout.status_code, 200)
         self.assertFalse(Token.objects.filter(key=token).exists())

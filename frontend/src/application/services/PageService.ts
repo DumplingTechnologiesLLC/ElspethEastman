@@ -276,7 +276,23 @@ export class PageService
         );
         if (!result.ok) {
           const { status } = result.error;
-          if (
+          if (status === 409 || status === 412 || status === 428) {
+            // The old slug may now belong to another page. Resolve the original
+            // ID before showing recovery instructions. Leave the open editor
+            // plan and its reviewed revision intact, even after a fresh read.
+            const current = await this.readPage();
+            if (current.ok) this.acceptFreshPage(current.value);
+            else
+              result = {
+                ok: false,
+                error: {
+                  status,
+                  detail:
+                    'Your changes were not saved. The latest page could not be loaded. Copy your edits, then reopen the page from /cms.',
+                  fields: {},
+                },
+              };
+          } else if (
             status === null ||
             status >= 500 ||
             (status >= 200 && status < 300)
@@ -292,8 +308,8 @@ export class PageService
           );
         else {
           this.content = next;
-          // A successful write can invalidate the cached selection. Keep the
-          // save successful even if the follow-up read needs a retry.
+          // A successful write can invalidate the cached order or selection.
+          // Keep the save successful even if the new read needs a retry.
           if (next === null) await this.load();
           else this.patch({ content: next, error: null });
           options.after?.(result.value);
@@ -323,10 +339,11 @@ export class PageService
     upsert: (content: PageContent, value: T) => PageContent | null = (
       content,
       value,
-    ) =>
-      value.pageId === this.pageId
-        ? policy.replace(content, upsertRecord(policy.rows(content)!, value))
-        : content,
+    ) => {
+      if (value.pageId !== this.pageId) return content;
+      const rows = upsertRecord(policy.rows(content)!, value);
+      return rows === null ? null : policy.replace(content, rows);
+    },
     remove: (content: PageContent, id: string) => PageContent | null = (
       content,
       id,
@@ -354,12 +371,12 @@ export class PageService
             value.id === id ? upsert(content, value) : content,
           (content) => member(content, id),
         ),
-      remove: (id, expectedRevision) =>
+      remove: (original) =>
         this.mutate(
-          () => source.remove(id, expectedRevision),
-          (content) => remove(content, id),
-          (content) => member(content, id),
-          { after: () => afterRemove?.(id) },
+          () => source.remove(original),
+          (content) => remove(content, original.id),
+          (content) => member(content, original.id),
+          { after: () => afterRemove?.(original.id) },
         ),
     };
   }

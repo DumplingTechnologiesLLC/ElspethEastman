@@ -19,3 +19,25 @@ Music's initial watch action uses the existing official YouTube channel with the
 Legacy `Project`, `Experience`, `Skills`, affiliations, and footer records remain in their original tables. Ambiguous credits and videos are preserved for client reconciliation. The redesign does not treat every historical video as a new role, or every credit as a release. Existing collection members suppress initial collection bootstrap, preserving any content already entered during review.
 
 Storybook and browser fixtures contain the complete Figma examples for reviewing every layout. Their `example.invalid` destinations are test data and do not enter the seed migration. Persistent staging/production uploads retain the separate configuration gate described in [media storage](media-storage.md); Review Apps and browser tests use isolated disposable storage.
+
+## Switching to the redesigned CMS
+
+Before deployment, ask editors to copy any unsaved changes and close old CMS tabs. After deployment, open `/cms` and review the current page before reapplying those changes. An old tab may give no feedback when the server rejects a save.
+
+The legacy content APIs keep historical records readable for reconciliation. Authenticated writes return HTTP 405 on archived resources or HTTP 410 on retired write-only URLs. The redesign publishes through `/api/v2/`. Login, logout and contact submissions continue to work on both API versions.
+
+## Concurrent CMS edits
+
+A draft keeps the snapshot the editor reviewed. The API reloads the affected records under the page or page registry lock and checks that snapshot before writing. When a write conflicts, the editor reloads the page by its immutable ID to pick up a rename before suggesting a refresh. The open draft keeps its original preconditions. Copy any changes you want to keep, refresh the page, and review the current version before publishing again. If the current page cannot be loaded, reopen it from `/cms` after copying your edits.
+
+Record edits and reordering are independent. When a successful save returns a different position, the client rereads the collection from the page because the response describes only the edited record. A failed read can be retried without resubmitting the save.
+
+| Operation                                    | State the request must include                                                                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change page settings                         | Send the original value alongside each changed field. Use `expected_title`, `expected_slug`, or `expected_primary_action`. The action label and URL form one value. |
+| Edit a record, image slot, or Music practice | Send the original `revision`. Ordering and featured status change independently.                                                                                    |
+| Delete a record                              | Send its quoted revision in `If-Match`. For a content entry, also send `expected_featured=true` or `expected_featured=false` in the query string.                   |
+| Reorder a collection                         | Send the original ordered IDs in `expected_ids`.                                                                                                                    |
+| Change the featured entry                    | Send `expected_item_id`, including an explicit `null` for an empty selection. Include `target_revision` when selecting an entry.                                    |
+
+For a new write operation, define what it can replace and capture that state when the editor opens. Use `RevisionedUpdateSerializer` for record edits and the shared checks in `portfolio/services/preconditions.py` under the lock. Add the operation to [the API contract tests](../portfolio/tests/test_write_preconditions.py). A retry of a creation or upload reuses its idempotency key to prevent duplicates.
