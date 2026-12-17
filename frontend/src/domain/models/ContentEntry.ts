@@ -13,8 +13,6 @@ export interface EntryMetadata extends EntryMetadataInput {
   readonly sortOrder: number;
 }
 export interface ContentEntryInput extends PageScope {
-  /** Required for an edit. New entries have no previous revision. */
-  readonly expectedRevision?: string;
   readonly title: string;
   readonly eyebrow: string;
   readonly description: string;
@@ -25,7 +23,6 @@ export interface ContentEntryInput extends PageScope {
   readonly metadata: readonly EntryMetadataInput[];
 }
 export interface ContentEntry extends OrderedPageRecord {
-  readonly revision: string;
   readonly title: string;
   readonly eyebrow: string;
   readonly description: string;

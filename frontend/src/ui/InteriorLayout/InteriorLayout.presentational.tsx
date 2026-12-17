@@ -9,7 +9,10 @@ const css = stylex.create({
       '@media (max-width: 760px)': 'minmax(0,1fr)',
     },
     alignItems: 'start',
-    minHeight: 'calc(100dvh - 113px)',
+    minHeight: {
+      default: 'calc(100dvh - 113px)',
+      '@media (max-width: 760px)': 'calc(100dvh - 137px)',
+    },
     flexGrow: 1,
     backgroundColor: tokens.canvas,
     color: tokens.foreground,
@@ -24,28 +27,48 @@ const css = stylex.create({
   selected: {
     display: { default: 'block', '@media (max-width: 760px)': 'none' },
   },
+  stretch: { alignItems: 'stretch' },
+  stretchIntro: { position: 'relative' },
   body: {
     minWidth: 0,
-    paddingBlock: { default: 39.84, '@media (max-width: 760px)': 24 },
+    paddingBlockStart: { default: 39.84, '@media (max-width: 760px)': 24 },
+    paddingBlockEnd: { default: 39.84, '@media (max-width: 760px)': 36 },
     paddingInline: {
       default: 'clamp(24px,3.36vw,58px)',
       '@media (max-width: 760px)': 20,
     },
   },
+  detailBody: {
+    paddingBlockStart: { default: 0, '@media (max-width: 760px)': 0 },
+    paddingBlockEnd: { default: 0, '@media (max-width: 760px)': 0 },
+    paddingInline: { default: 0, '@media (max-width: 760px)': 0 },
+  },
 });
 export function InteriorLayout({
   intro,
   selected = false,
+  stretchIntro = false,
   children,
 }: {
   readonly intro: ReactNode;
   readonly selected?: boolean;
+  readonly stretchIntro?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <div {...stylex.props(css.layout)}>
-      <div {...stylex.props(css.intro, selected && css.selected)}>{intro}</div>
-      <div {...stylex.props(css.body)}>{children}</div>
+    <div {...stylex.props(css.layout, stretchIntro && css.stretch)}>
+      <div
+        {...stylex.props(
+          css.intro,
+          selected && css.selected,
+          stretchIntro && css.stretchIntro,
+        )}
+      >
+        {intro}
+      </div>
+      <div {...stylex.props(css.body, selected && css.detailBody)}>
+        {children}
+      </div>
     </div>
   );
 }

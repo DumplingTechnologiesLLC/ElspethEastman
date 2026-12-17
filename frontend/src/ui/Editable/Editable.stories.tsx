@@ -14,13 +14,14 @@ export const editableView: EditableActions = {
     down: noop,
     drop: noop,
   },
-  feature: { label: 'Feature', apply: noop },
+  feature: { label: 'Feature', apply: async () => {} },
 };
 const meta = {
   component: Editable,
   decorators: [withSurface],
   excludeStories: /.*View$/,
   args: {
+    inCollection: true,
     actions: editableView,
     label: 'identity label',
     children: 'Voice actor',

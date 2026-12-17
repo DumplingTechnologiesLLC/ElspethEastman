@@ -99,6 +99,7 @@ it('projects all ordered intro records and typed editor intents, with a title fa
         page_id: row.pageId,
         label: row.label,
         value: row.value,
+        revision: row.revision,
         sort_order: row.sortOrder,
       })),
     }),

@@ -1,13 +1,15 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
+from portfolio.api import ContentCreateAPIView
 from portfolio.api import ContentAPIView
 from portfolio.models import MusicFeature, MusicRelease
 from portfolio.serializers.input import parse_page_scope
 from portfolio.serializers.music import MusicFeatureSerializer, MusicReleaseSerializer
 from portfolio.serializers.music_input import MusicFeatureInputSerializer, MusicReleaseCreateSerializer, MusicReleasePatchSerializer
 from portfolio.services.music import require_music_page, save_music_feature, save_music_release
-from portfolio.services.ownership import locked_page, require_delete_revision
+from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 
 
 class MusicFeatureAPIView(ContentAPIView):
@@ -20,8 +22,10 @@ class MusicFeatureAPIView(ContentAPIView):
             return Response(MusicFeatureSerializer(save_music_feature(feature, serializer.validated_data)).data)
 
 
-class MusicReleaseAPIView(ContentAPIView):
-    def post(self, request):
+class MusicReleaseAPIView(ContentCreateAPIView):
+    read_serializer = MusicReleaseSerializer
+
+    def create(self, request):
         serializer = MusicReleaseCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

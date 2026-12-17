@@ -7,6 +7,7 @@ import {
   EditorFieldKey as Key,
   isImageDescription,
 } from '../../domain/models/ContentEditor';
+import type { PendingEdit } from '../../domain/ports/Navigation';
 import type { MediaController } from '../../domain/ports/MediaController';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
 import { rejectContent } from '../../domain/models/ContentResult';
@@ -46,6 +47,23 @@ export class ContentEditorService
     private identifiers: IdentifierSource,
   ) {
     super(closed);
+  }
+  get pendingEdit(): PendingEdit {
+    const { saving, draft } = this.getSnapshot();
+    if (saving) return 'saving';
+    if (draft === null) return null;
+    const original = this.plan!.draft;
+    if (
+      draft.image?.pending ||
+      draft.image?.asset !== original.image?.asset ||
+      draft.fields.some(
+        (field, index) => field.value !== original.fields[index]!.value,
+      ) ||
+      (draft.rows !== original.rows &&
+        JSON.stringify(draft.rows) !== JSON.stringify(original.rows))
+    )
+      return 'dirty';
+    return null;
   }
   open: ContentEditorController['open'] = (target) => {
     if (this.getSnapshot().saving) return;
@@ -222,6 +240,7 @@ export class ContentEditorService
     try {
       const input = {
         file,
+        ...(this.plan!.responsiveImage ? { responsive: true } : {}),
         credit: value(draft, Key.Credit),
         sourceUrl: value(draft, Key.SourceUrl),
       };
