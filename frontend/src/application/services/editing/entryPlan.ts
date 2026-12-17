@@ -56,7 +56,7 @@ export function entryPlan(
       return { ...image, caption: original.image.caption };
     return image;
   }
-  return collectionPlan(
+  const plan = collectionPlan(
     page.entries,
     rows,
     id,
@@ -139,4 +139,5 @@ export function entryPlan(
       ),
     }),
   );
+  return plan === null ? null : { ...plan, responsiveImage: true };
 }

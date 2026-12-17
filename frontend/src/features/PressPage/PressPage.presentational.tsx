@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { InteriorLayout } from '../../ui/InteriorLayout/InteriorLayout.presentational';
+import { collectionLayout } from '../../ui/InteriorLayout/collectionLayout';
 import { PageIntro } from '../../ui/PageIntro/PageIntro.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
 import { CoverageCard } from '../../ui/CoverageCard/CoverageCard.presentational';
@@ -12,22 +13,9 @@ import { tokens } from '../../ui/tokens.stylex';
 import { useEntryFocus } from '../../ui/useEntryFocus';
 import type { usePressPageState } from './usePressPageState';
 const css = stylex.create({
-  stack: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
-    outline: 'none',
-    containerType: 'inline-size',
-  },
+  stack: { gap: 14, outline: 'none' },
   section: { display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 },
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(2,minmax(0,1fr))',
-      '@container (max-width: 720px)': 'minmax(0,1fr)',
-    },
-    gap: 12,
-  },
+  grid: { gap: 12 },
   label: {
     fontFamily: tokens.sans,
     fontSize: 10.24,
@@ -136,7 +124,7 @@ export function PressPage({
             tabIndex={-1}
             role="region"
             aria-label="Coverage"
-            {...stylex.props(css.stack)}
+            {...stylex.props(collectionLayout.stack, css.stack)}
           >
             {featured !== null && (
               <>
@@ -153,7 +141,7 @@ export function PressPage({
               {...stylex.props(css.section)}
             >
               <CopyBlocks blocks={coverageHeading} sectionHeading />
-              <div {...stylex.props(css.grid)}>
+              <div {...stylex.props(collectionLayout.twoColumns, css.grid)}>
                 {entries.map((entry) => (
                   <CoverageCard
                     key={entry.id}

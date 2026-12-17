@@ -1,7 +1,11 @@
+import { useSessionCheck } from '../../hooks/useSessionCheck';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { ServiceContainer } from '../../composition/ServiceContainer';
 import { NAVIGATION_KINDS, PageKind } from '../../domain/models/Page';
-import { pageHref } from '../../application/routing/pageRoutes';
+import {
+  pageHref,
+  renamedPagePath,
+} from '../../application/routing/pageRoutes';
 import { useSiteService } from '../../hooks/useSiteService';
 import { useSessionService } from '../../hooks/useSessionService';
 
@@ -9,8 +13,15 @@ export interface PortfolioWiring {
   readonly services: ServiceContainer;
 }
 export function usePortfolioState({ services }: PortfolioWiring) {
+  const check = useSessionCheck(services);
   const site = useSiteService(services);
   const session = useSessionService(services);
+  const { recovery } = services;
+  const recovered = useSyncExternalStore(
+    recovery.subscribe,
+    recovery.getSnapshot,
+    recovery.getSnapshot,
+  );
   const state = useSyncExternalStore(
     site.subscribe,
     site.getSnapshot,
@@ -19,7 +30,7 @@ export function usePortfolioState({ services }: PortfolioWiring) {
   useEffect(() => session.start(), [session]);
   useEffect(() => site.start(), [site]);
   const route = state.route;
-  const editor = route.type !== 'login' && route.editor && state.authenticated;
+  const editor = route.type === 'page' && route.editor && state.authenticated;
   const home = state.pages.find((page) => page.kind === PageKind.Home);
   const selected = route.type === 'page' ? route.page : null;
   const screen =
@@ -36,6 +47,9 @@ export function usePortfolioState({ services }: PortfolioWiring) {
     editor,
     authenticated: state.authenticated,
     pageId: selected?.id ?? '',
+    check,
+    recovered: editor && check.verification === 'verified' ? recovered : null,
+    discardRecovery: recovery.discard,
     pageKind: selected?.kind ?? null,
     title:
       selected === null
@@ -58,7 +72,10 @@ export function usePortfolioState({ services }: PortfolioWiring) {
           ];
     }),
     year: site.year,
-    toggleHref: selected === null ? '/cms' : pageHref(selected, !editor),
+    toggleHref:
+      selected === null
+        ? '/cms'
+        : renamedPagePath(state.path, selected, !editor),
     error: state.error?.detail ?? 'Please try again.',
     navigate: site.navigate,
     retry: site.load,

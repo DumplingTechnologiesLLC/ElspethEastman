@@ -3,7 +3,6 @@ import type { ImageUseDTO, ImageUseInputDTO } from './MediaAssetDTO';
 import type { OrderedPageRecordDTO, PageScopeDTO } from './PageDTO';
 
 export interface MusicReleaseDTO extends OrderedPageRecordDTO {
-  revision: string;
   year: string;
   format: string;
   title: string;
@@ -13,7 +12,6 @@ export interface MusicReleaseDTO extends OrderedPageRecordDTO {
   action: LinkDTO;
 }
 export interface MusicReleaseInputDTO extends PageScopeDTO {
-  revision?: string;
   year: string;
   format: string;
   title: string;

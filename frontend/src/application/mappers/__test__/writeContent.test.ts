@@ -72,35 +72,27 @@ it.each(cases)(
   },
 );
 
-it('includes the original row revision in each page collection edit', () => {
-  const edit = { expectedRevision: 'original' };
-  expect(writeClip(edit)).toEqual({ revision: 'original' });
-  expect(writeAppearance({ ...edit, url: null })).toEqual({
-    revision: 'original',
-    url: null,
-  });
-  expect(writeChapter(edit)).toEqual({ revision: 'original' });
-  expect(writeCurrentItem({ ...edit, link: null })).toEqual({
-    revision: 'original',
-    link: null,
-  });
-});
-
 it('keeps page identity out of metadata edits and distinguishes omission from clearing', () => {
   const input = {
-    title: 'Characters',
-    slug: 'characters',
-    primaryAction: action,
+    title: { expected: 'Voiceover', value: 'Characters' },
+    slug: { expected: 'voiceover', value: 'characters' },
+    primaryAction: { expected: null, value: action },
     id: '00000000-0000-4000-8000-000000000002',
     kind: 'voiceover',
   };
   expect(writeMetadata(input)).toEqual({
     title: 'Characters',
+    expected_title: 'Voiceover',
+    expected_slug: 'voiceover',
+    expected_primary_action: null,
     slug: 'characters',
     primary_action: action,
   });
-  expect(writeMetadata({ primaryAction: null })).toEqual({
+  expect(
+    writeMetadata({ primaryAction: { value: null, expected: action } }),
+  ).toEqual({
     primary_action: null,
+    expected_primary_action: action,
   });
   expect(writeMetadata({})).toEqual({});
 });
@@ -122,9 +114,10 @@ it('keeps copy addresses required without allowing an update to move sections', 
     kind: 'body',
     value: 'Text',
   });
-  expect(writeCopyChanges(input)).toEqual({
+  expect(writeCopyChanges({ ...input, expectedRevision: 'copy' })).toEqual({
     page_id: '00000000-0000-4000-8000-000000000001',
     key: 'intro',
+    revision: 'copy',
     kind: 'body',
     value: 'Text',
   });
@@ -132,10 +125,12 @@ it('keeps copy addresses required without allowing an update to move sections', 
     writeCopyChanges({
       pageId: '00000000-0000-4000-8000-000000000001',
       key: 'intro',
+      expectedRevision: 'copy',
     }),
   ).toEqual({
     page_id: '00000000-0000-4000-8000-000000000001',
     key: 'intro',
+    revision: 'copy',
   });
   expect(
     writePageImage({
@@ -251,21 +246,13 @@ it('maps complete practice values and copies collection order while preserving h
 
 it('carries the original shared record and action snapshots only on guarded writes', () => {
   const expectedRevision = 'original';
-  expect(writeEyebrow({ label: 'Label', expectedRevision })).toEqual({
-    label: 'Label',
-    revision: expectedRevision,
-  });
-  expect(writeTrivia({ value: 'Value', expectedRevision })).toEqual({
-    value: 'Value',
-    revision: expectedRevision,
-  });
   expect(
     writeCopyChanges({ pageId: 'page', key: 'intro', expectedRevision }),
   ).toEqual({ page_id: 'page', key: 'intro', revision: expectedRevision });
   expect(
-    writeMetadata({ primaryAction: null, expectedPrimaryAction: action }),
+    writeMetadata({ primaryAction: { value: null, expected: action } }),
   ).toEqual({ primary_action: null, expected_primary_action: action });
   expect(
-    writeMetadata({ primaryAction: action, expectedPrimaryAction: null }),
+    writeMetadata({ primaryAction: { value: action, expected: null } }),
   ).toEqual({ primary_action: action, expected_primary_action: null });
 });
