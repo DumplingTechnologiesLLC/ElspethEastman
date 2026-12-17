@@ -33,6 +33,8 @@ The inline form sends a UUIDv4 `Idempotency-Key` per message. Both contact route
 
 ## Validate a deployed revision
 
+The legacy and v2 token login endpoints share a rolling 15-minute login limit. `LOGIN_ATTEMPTS_PER_CLIENT` defaults to 30 and `LOGIN_ATTEMPTS_PER_ACCOUNT` defaults to 10. These positive integer limits count failed and in-progress password checks. A successful sign-in releases its reservation. The per-client limit uses the Heroku router's observed peer on Heroku and the socket peer elsewhere. Each IPv6 `/64` shares a client budget. A limited sign-in returns `429` and `Retry-After` in seconds.
+
 Run the [Playwright regression suite](e2e/README.md) before submitting a behavior change. Review intentional screenshot and API snapshot updates in the same PR. CI publishes its HTML report, failure screenshots, videos, and traces as artifacts for 14 days.
 
 Run `python scripts/smoke-deployment.py <preview-or-staging-url> <full-git-sha>` with the HTTPS origin shown in the Heroku pipeline. The default check uses only GET requests. It verifies the deployed commit, all six unique page identities and current slugs, the renderer inputs for each page, public and CMS routes, login, and historical API reads. Redirects fail the check. Each shell must include the build entry script and a stylesheet. The checker downloads each referenced bundle once, verifies its MIME type and compares its bytes with the build checksum.

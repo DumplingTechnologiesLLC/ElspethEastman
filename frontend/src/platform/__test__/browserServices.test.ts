@@ -173,3 +173,17 @@ it('uses a SHA-256 digest of the selected bytes for upload retries', async () =>
   expect(fetcher).not.toHaveBeenCalled();
   services.dispose();
 });
+
+it('starts the public site even when the browser blocks tab storage', () => {
+  const blocked = vi
+    .spyOn(window, 'sessionStorage', 'get')
+    .mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+  try {
+    const services = browserServices(window);
+    expect(services.session.getSnapshot().authenticated).toBe(false);
+  } finally {
+    blocked.mockRestore();
+  }
+});
