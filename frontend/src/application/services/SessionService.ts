@@ -3,7 +3,7 @@ import type { Clock } from '../../domain/ports/Clock';
 import type { Http } from '../../domain/ports/Http';
 import type { Navigation } from '../../domain/ports/Navigation';
 import type { UIAlerts } from '../../domain/ports/UIAlerts';
-import type { Session } from '../../domain/ports/Session';
+import type { Session, SessionLifecycle } from '../../domain/ports/Session';
 import type { SessionState } from '../../domain/models/SessionState';
 import type { TokenStorage } from '../../domain/ports/TokenStorage';
 import { Store } from './Store';
@@ -14,12 +14,14 @@ const emptyCredentials = () => ({ username: '', password: '', errors: {} });
 
 export class SessionService extends Store<SessionState> implements Session {
   private validation = 0;
+  private loginAttempt = 0;
   constructor(
     private http: Http,
     private tokens: TokenStorage,
     private navigation: Navigation,
     private notifications: UIAlerts,
     _clock: Clock,
+    private readonly lifecycle?: SessionLifecycle,
   ) {
     super({
       path: navigation.location(),
@@ -28,25 +30,18 @@ export class SessionService extends Store<SessionState> implements Session {
       submitting: false,
     });
   }
-  getPage = () => {
-    const { path, authenticated } = this.getSnapshot();
-    return path.startsWith('/cms')
-      ? authenticated
-        ? 'cms'
-        : 'login'
-      : path.startsWith('/login')
-        ? 'login'
-        : path.startsWith('/projects')
-          ? 'projects'
-          : 'home';
-  };
   start = () => {
     const stopNavigation = this.navigation.listen(() => {
       const path = this.navigation.location();
-      const changed =
-        path.split(/[?#]/)[0] !== this.getSnapshot().path.split(/[?#]/)[0];
-      this.patch({ path });
-      if (changed) void this.validate();
+      const previous = this.getSnapshot().path;
+      // A form belongs to one login destination. Going Back starts a new
+      // attempt even if the old HTTP response is still on its way.
+      if (path.split('#')[0] !== previous.split('#')[0]) {
+        this.loginAttempt++;
+        this.patch({ path, ...emptyCredentials(), submitting: false });
+      } else this.patch({ path });
+      if (path.split(/[?#]/)[0] !== previous.split(/[?#]/)[0])
+        void this.validate();
     });
     const stopStorage = this.tokens.listen(() => {
       void this.validate();
@@ -54,23 +49,48 @@ export class SessionService extends Store<SessionState> implements Session {
     void this.validate();
     return () => {
       this.validation++;
+      this.loginAttempt++;
+      this.patch({ ...emptyCredentials(), submitting: false });
       stopNavigation();
       stopStorage();
     };
   };
+  retryValidation = async () => {
+    if (this.getSnapshot().verification === 'unavailable')
+      await this.validate();
+  };
   private async validate() {
     const validation = ++this.validation;
     const revision = this.revision();
-    const reply = this.tokens.read()
-      ? await this.http.request<{ isAuthenticated: boolean }>(
-          '/api/v2/session/',
-          'POST',
-          undefined,
-          true,
-        )
-      : null;
-    if (validation !== this.validation || revision !== this.revision()) return;
-    const valid = reply?.status === 200 && reply.data?.isAuthenticated === true;
+    let valid = false;
+    if (this.tokens.read()) {
+      this.patch({ verification: 'checking' });
+      const reply = await this.http.request<{
+        isAuthenticated: boolean;
+        editorId?: string;
+      }>('/api/v2/session/', 'POST', undefined, true);
+      if (validation !== this.validation || revision !== this.revision())
+        return;
+      // Only an explicit rejection expires a session. A partial response
+      // cannot establish who owns the draft, and a 403 may be a CSRF error.
+      const identity = reply.data;
+      if (
+        reply.status === 200 &&
+        identity?.isAuthenticated === true &&
+        typeof identity.editorId === 'string' &&
+        identity.editorId.length > 0
+      ) {
+        valid = true;
+        this.lifecycle?.verified(identity.editorId);
+      } else if (
+        reply.status !== 401 &&
+        (reply.status !== 200 || identity?.isAuthenticated !== false)
+      ) {
+        this.patch({ verification: 'unavailable' });
+        return;
+      }
+    }
+    this.patch({ verification: valid ? 'verified' : undefined });
     const wasAuthenticated = this.getSnapshot().authenticated;
     if (wasAuthenticated && !valid) {
       this.expire(this.getSnapshot().path);
@@ -88,10 +108,19 @@ export class SessionService extends Store<SessionState> implements Session {
   expire = (returnTo: string, revision = this.revision()) => {
     if (revision !== this.revision()) return;
     const state = this.getSnapshot();
-    if (!state.authenticated && state.path.startsWith('/login')) return;
+    const editor = isCmsPathname(state.path.split(/[?#]/, 1)[0]!);
+    if (!state.authenticated && !editor) return;
     this.validation++;
     this.tokens.write(null);
-    this.patch({ ...emptyCredentials(), authenticated: false });
+    this.lifecycle?.expired();
+    this.patch({
+      ...emptyCredentials(),
+      authenticated: false,
+      verification: undefined,
+    });
+    // Validation can finish on a public page, including after navigation
+    // away from an in-flight CMS request. Only protected pages need login.
+    if (!editor) return;
     this.notifications.show({
       title: 'Session has expired',
       content: 'Please re-log in.',
@@ -126,12 +155,14 @@ export class SessionService extends Store<SessionState> implements Session {
       return;
     }
     const revision = this.revision();
+    const attempt = ++this.loginAttempt;
     this.patch({ submitting: true });
     const reply = await this.http.request<{ token?: string; detail?: string }>(
       '/api/v2/session/login/',
       'POST',
       { username, password },
     );
+    if (attempt !== this.loginAttempt) return;
     if (revision !== this.revision()) {
       this.patch({ submitting: false });
       return;
@@ -201,7 +232,12 @@ export class SessionService extends Store<SessionState> implements Session {
         flavor: 'success',
       });
       this.tokens.write(null);
-      this.patch({ ...emptyCredentials(), authenticated: false });
+      this.lifecycle?.signedOut();
+      this.patch({
+        ...emptyCredentials(),
+        authenticated: false,
+        verification: undefined,
+      });
       this.navigate('/login');
     } else
       this.notifications.show({

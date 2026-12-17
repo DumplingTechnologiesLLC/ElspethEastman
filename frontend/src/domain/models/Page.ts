@@ -26,15 +26,26 @@ export interface KeyedPageScope extends PageScope {
   readonly key: string;
 }
 export interface OrderedPageRecord extends PageScope {
+  readonly revision: string;
   readonly id: string;
   readonly sortOrder: number;
 }
 
-export interface PageMetadataInput {
-  readonly title?: string;
-  readonly slug?: string;
-  readonly primaryAction?: LinkInput | null;
+/** A draft always retains the original value of each field it replaces. */
+export interface Change<T> {
+  readonly expected: T;
+  readonly value: T;
 }
+
+export interface PageMetadataInput {
+  readonly title?: Change<string>;
+  readonly slug?: Change<string>;
+  readonly primaryAction?: Change<LinkInput | null>;
+}
+
+export type RecordChanges<T> = Partial<Omit<T, 'pageId'>> & {
+  readonly expectedRevision: string;
+};
 
 export const NAVIGATION_KINDS = [
   PageKind.Voiceover,

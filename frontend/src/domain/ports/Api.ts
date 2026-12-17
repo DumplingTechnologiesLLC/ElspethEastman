@@ -7,5 +7,6 @@ export interface Api {
     path: string,
     method?: Method,
     body?: unknown,
+    condition?: { readonly idempotencyKey: string },
   ) => Promise<Reply<T | null>>;
 }
