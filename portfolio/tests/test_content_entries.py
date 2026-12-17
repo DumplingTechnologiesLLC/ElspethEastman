@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from portfolio.tests.base import EmptyPortfolioTestCase as TestCase
 from rest_framework.authtoken.models import Token
 
 from portfolio.models import ContentEntry, ContentEntryMetadata, MediaAsset, Page, PageKind
@@ -59,7 +59,7 @@ class ContentEntryTests(TestCase):
         self.assertEqual(self.send("delete", endpoint).status_code, 412)
         self.assertTrue(ContentEntry.objects.filter(public_id=role["id"]).exists())
         self.headers["HTTP_IF_MATCH"] = f'"{cleared["revision"]}"'
-        deleted = self.send("delete", endpoint)
+        deleted = self.send("delete", endpoint + "?expected_featured=false")
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
         self.assertFalse(ContentEntry.objects.filter(public_id=role["id"]).exists())
@@ -214,7 +214,7 @@ class ContentEntryTests(TestCase):
 
     def test_entries_participate_in_full_membership_reordering_only_on_supported_pages(self):
         first, second = self.create(), self.create(title="Cadence")
-        body = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "ordered_ids": [second["id"], first["id"]]}
+        body = {"page_id": str(self.voice.public_id), "collection": "content_entries", "section": None, "expected_ids": [first["id"], second["id"]], "ordered_ids": [second["id"], first["id"]]}
         response = self.send("patch", "/api/v2/collections/reorder/", body)
         self.assertEqual(response.status_code, 200)
         self.assertEqual([str(value) for value in self.voice.entries.values_list("public_id", flat=True)], [second["id"], first["id"]])

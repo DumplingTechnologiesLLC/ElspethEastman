@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from portfolio.models import BioChapter
-from portfolio.serializers.collection_revision import CollectionRecordSerializer, CollectionUpdateSerializer
+from portfolio.serializers.revisions import CollectionRecordSerializer, RevisionedUpdateSerializer
 from portfolio.serializers.input import PageScopeSerializer, StrictInputSerializer
 
 
@@ -17,7 +17,7 @@ class BioChapterInputSerializer(StrictInputSerializer):
     body = serializers.CharField()
 
 
-class BioChapterPatchSerializer(CollectionUpdateSerializer, BioChapterInputSerializer):
+class BioChapterPatchSerializer(RevisionedUpdateSerializer, BioChapterInputSerializer):
     snapshot_serializer = BioChapterSerializer
 
 
