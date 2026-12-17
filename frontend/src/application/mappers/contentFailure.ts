@@ -34,17 +34,23 @@ function isMessages(value: unknown): value is string[] {
   );
 }
 
+function hasText(message: string): boolean {
+  return message.trim() !== '';
+}
+
 function readFailure(body: unknown): ContentFailureDTO {
   if (!isRecord(body)) return {};
   const pairs: [string, string[]][] = [];
   if (isRecord(body.fields)) {
     for (const [key, messages] of Object.entries(body.fields)) {
       if (isMessages(messages))
-        pairs.push([domainFieldPath(key), [...messages]]);
+        pairs.push([domainFieldPath(key), messages.filter(hasText)]);
     }
   }
   return {
-    ...(typeof body.detail === 'string' ? { detail: body.detail } : {}),
+    ...(typeof body.detail === 'string' && hasText(body.detail)
+      ? { detail: body.detail }
+      : {}),
     fields: Object.fromEntries(pairs),
   };
 }

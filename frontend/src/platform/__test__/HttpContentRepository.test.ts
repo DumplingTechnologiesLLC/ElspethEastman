@@ -457,3 +457,51 @@ it('normalizes rejected transport and unreadable success bodies without losing a
     error: { status: 403, detail: 'Forbidden', fields: {} },
   });
 });
+
+it('keeps revision conditions and creation keys out of content payloads', async () => {
+  const { request, repository } = fixture();
+  const pageId = aHomeDTO().page.id;
+  const idempotencyKey = '00000000-0000-4000-8000-000000000080';
+  const expectedRevision = 'draft-revision';
+  request.mockResolvedValue({ status: 409, data: null });
+  await repository.eyebrows.create({
+    pageId,
+    label: 'Voice actor',
+    idempotencyKey,
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/',
+    'POST',
+    { page_id: pageId, label: 'Voice actor' },
+    true,
+    'content',
+    { idempotencyKey },
+  );
+  await repository.copy.create({
+    pageId,
+    key: 'intro',
+    section: 'intro',
+    kind: CopyKind.Body,
+    value: 'Text',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.upload({
+    file: new File(['image'], 'art.png'),
+    credit: '',
+    sourceUrl: '',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.eyebrows.remove('row', expectedRevision);
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/row/',
+    'DELETE',
+    undefined,
+    true,
+    'content',
+    { expectedRevision },
+  );
+  await repository.copy.remove({ pageId, key: 'intro' }, expectedRevision);
+  expect(request.mock.lastCall![5]).toEqual({ expectedRevision });
+});

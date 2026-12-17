@@ -54,6 +54,21 @@ export class ContactService extends Store<ContactState> implements Contact {
         content: 'Failed to submit form. Please try again later.',
         flavor: 'error',
       });
+    } else if (
+      reply.status === 429 ||
+      reply.status === 413 ||
+      reply.status === 503
+    ) {
+      const messages = {
+        429: 'Too many messages have been submitted. Please try again later.',
+        413: 'The contact form is too large. Please shorten your message.',
+        503: 'The contact form is temporarily unavailable. Please try again later.',
+      };
+      this.notifications.show({
+        title: 'Could not send message',
+        content: messages[reply.status],
+        flavor: 'error',
+      });
     }
   };
 }
