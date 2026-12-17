@@ -61,6 +61,7 @@ THIRD_PARTY_APPS = [
 
 CUSTOM_APPS = [
     'core',
+    'core.accounts',
     'portfolio.apps.PortfolioConfig',
 ]
 
@@ -113,6 +114,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {'default': env.db('DATABASE_URL', default=f'sqlite:///{BASE_DIR}/db.sqlite3')}
 
 CONTACT_EMAIL = env('CONTACT_EMAIL')
+CONTACT_SUBMISSIONS_PER_CLIENT_HOUR = env.int('CONTACT_SUBMISSIONS_PER_CLIENT_HOUR', default=3)
+CONTACT_SUBMISSIONS_PER_DAY = env.int('CONTACT_SUBMISSIONS_PER_DAY', default=20)
+CONTACT_SUBMISSIONS_PER_30_DAYS = env.int('CONTACT_SUBMISSIONS_PER_30_DAYS', default=100)
+if min(CONTACT_SUBMISSIONS_PER_CLIENT_HOUR, CONTACT_SUBMISSIONS_PER_DAY, CONTACT_SUBMISSIONS_PER_30_DAYS) < 1:
+    raise ValueError('Contact submission limits must be positive')
 
 if DEBUG:
     THIRD_PARTY_APPS += ("corsheaders",)
@@ -154,6 +160,12 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
+
+LOGIN_ATTEMPTS_PER_CLIENT = env.int('LOGIN_ATTEMPTS_PER_CLIENT', default=30)
+LOGIN_ATTEMPTS_PER_ACCOUNT = env.int('LOGIN_ATTEMPTS_PER_ACCOUNT', default=10)
+if min(LOGIN_ATTEMPTS_PER_CLIENT, LOGIN_ATTEMPTS_PER_ACCOUNT) < 1:
+    raise ValueError('Login attempt limits must be positive')
 
 
 # Internationalization
