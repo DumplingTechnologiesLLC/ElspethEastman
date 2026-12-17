@@ -7,7 +7,8 @@ import type { Session, SessionLifecycle } from '../../domain/ports/Session';
 import type { SessionState } from '../../domain/models/SessionState';
 import type { TokenStorage } from '../../domain/ports/TokenStorage';
 import { Store } from './Store';
-import { cmsReturnTo, isCmsPath, loginReturnTo } from '../routing/cmsReturnTo';
+import { cmsReturnTo, loginReturnTo } from '../routing/cmsReturnTo';
+import { isCmsPathname } from '../routing/pageRoutes';
 
 const emptyCredentials = () => ({ username: '', password: '', errors: {} });
 
@@ -108,10 +109,9 @@ export class SessionService extends Store<SessionState> implements Session {
       return;
     }
     this.patch({ authenticated: valid });
-    if (!valid && isCmsPath(this.getSnapshot().path))
-      this.replace(
-        `/login?returnTo=${encodeURIComponent(cmsReturnTo(this.getSnapshot().path))}`,
-      );
+    const { path } = this.getSnapshot();
+    if (!valid && isCmsPathname(path.split(/[?#]/, 1)[0]!))
+      this.replace(`/login?returnTo=${encodeURIComponent(cmsReturnTo(path))}`);
   }
 
   navigate = (path: string) => this.navigation.go(path);
@@ -120,7 +120,7 @@ export class SessionService extends Store<SessionState> implements Session {
   expire = (returnTo: string, revision = this.revision()) => {
     if (revision !== this.revision()) return;
     const state = this.getSnapshot();
-    const editor = isCmsPath(state.path);
+    const editor = isCmsPathname(state.path.split(/[?#]/, 1)[0]!);
     if (!state.authenticated && !editor) return;
     this.validation++;
     this.tokens.write(null);
@@ -196,6 +196,16 @@ export class SessionService extends Store<SessionState> implements Session {
       return;
     }
     this.patch({ submitting: false, errors: {} });
+    if (reply.status === 429 || reply.status === 503) {
+      this.notifications.show({
+        title: 'Sign-in unavailable',
+        content:
+          reply.data?.detail ??
+          'Please wait a few minutes before trying to sign in again.',
+        flavor: 'error',
+      });
+      return;
+    }
     const alert = getRequestAlert(reply.status);
     if (alert) {
       this.notifications.show(alert);

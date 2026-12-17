@@ -4,7 +4,7 @@ from core.views import (
     PaginatedProjectViewSet, ProjectViewSet, SkillViewSet,
     AffiliationViewSet,  logout_view, session_view
 )
-from rest_framework.authtoken.views import obtain_auth_token
+from core.accounts.views import login_view
 from rest_framework import routers
 from django.urls import include, path
 app_name = "core"
@@ -25,7 +25,7 @@ urlpatterns = [
     path('login/', Client.as_view(), name="client-login-slash"),
     path('login', Client.as_view(), name="client-login"),
     path('api/session/', include([
-        path('login/', obtain_auth_token, name="api-token"),
+        path('login/', login_view, name="api-token"),
         path('logout/', logout_view, name='api-logout'),
         path('', session_view, name='api-session'),
     ])),
