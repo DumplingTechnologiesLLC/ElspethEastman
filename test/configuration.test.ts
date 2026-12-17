@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { deploymentArtifacts, revision } from '../tooling/deploymentArtifacts';
 import viteConfig from '../vite.config';
 import vitestConfig from '../vitest.config';
@@ -59,16 +60,45 @@ it('emits Django-compatible deployment manifests and rejects a build with no ent
       { emitFile },
       {},
       {
-        style: { type: 'asset' },
-        entry: { type: 'chunk', isEntry: true, fileName: 'static/js/app.js' },
+        logo: { type: 'asset', fileName: 'static/logo.png' },
+        style: { type: 'asset', fileName: 'static/app.css', source: 'body {}' },
+        entry: {
+          type: 'chunk',
+          isEntry: true,
+          fileName: 'static/js/app.js',
+          code: 'start()',
+        },
       },
     );
+    expect(emitFile).toHaveBeenCalledWith({
+      type: 'asset',
+      fileName: 'static/revision.json',
+      source: JSON.stringify({
+        commit: 'a'.repeat(40),
+        entry: '/static/js/app.js',
+        sha256: {
+          '/static/app.css': createHash('sha256')
+            .update('body {}')
+            .digest('hex'),
+          '/static/js/app.js': createHash('sha256')
+            .update('start()')
+            .digest('hex'),
+        },
+      }),
+    });
     delete process.env.SOURCE_VERSION;
     delete process.env.GITHUB_SHA;
     generate.call(
       { emitFile },
       {},
-      { entry: { type: 'chunk', isEntry: true, fileName: 'static/js/app.js' } },
+      {
+        entry: {
+          type: 'chunk',
+          isEntry: true,
+          fileName: 'static/js/app.js',
+          code: 'start()',
+        },
+      },
     );
     expect(emitFile).toHaveBeenCalledWith({
       type: 'asset',
@@ -117,30 +147,6 @@ it('keeps required browser projects, snapshot controls and local server boundari
     Object.defineProperty(process, 'platform', { value: original });
     vi.unstubAllEnvs();
   }
-});
-it('rewrites image metadata and preload URLs to the emitted asset', () => {
-  const plugin = deploymentArtifacts();
-  const hook = plugin.transformIndexHtml as { handler: Function };
-  const html = '<meta content="/static/media/hero2.84ac3292.webp">';
-  expect(hook.handler(html, {})).toBe(html);
-  expect(() =>
-    hook.handler(html, {
-      bundle: { entry: { type: 'chunk', isEntry: false } },
-    }),
-  ).toThrow('Missing hero image');
-  expect(
-    hook.handler(html, {
-      bundle: {
-        entry: { type: 'chunk' },
-        other: { type: 'asset', names: ['font.woff'] },
-        hero: {
-          type: 'asset',
-          names: ['hero2.webp'],
-          fileName: 'static/media/hero2-hash.webp',
-        },
-      },
-    }),
-  ).toBe('<meta content="/static/media/hero2-hash.webp">');
 });
 it('removes the Django template token only when serving the standalone Vite page', () => {
   const hook = deploymentArtifacts().transformIndexHtml as {

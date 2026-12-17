@@ -20,7 +20,6 @@ export function toMusicFeature(dto: MusicFeatureDTO): MusicFeature {
 }
 export function toMusicRelease(dto: MusicReleaseDTO): MusicRelease {
   return {
-    revision: dto.revision,
     ...toOrderedPageRecord(dto),
     year: dto.year,
     format: dto.format,

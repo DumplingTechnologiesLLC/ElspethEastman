@@ -1,3 +1,4 @@
+import { publishingPaused } from '../../domain/models/SessionState';
 import type {
   ContentRepository,
   OwnedCollectionRepository,
@@ -78,12 +79,17 @@ import {
 import { collectionIds, withCollectionOrder } from './pageContent/order';
 import { PageKind } from '../../domain/models/Page';
 
+interface MutationOptions<T> {
+  readonly after?: (value: T) => void;
+  readonly validation?: 'inline' | 'toast';
+}
 export class PageService
   extends Store<PageContentState>
   implements PageController
 {
   private content: PageContent | null = null;
-  private pending: Promise<ContentResult<PageContent>> | undefined;
+  private pending:
+    { editor: boolean; reply: Promise<ContentResult<PageContent>> } | undefined;
   private version = 0;
   private refreshRequired = false;
   private editors = 0;
@@ -184,13 +190,14 @@ export class PageService
       return;
     }
     this.patch({ content: null, status: 'loading', error: null });
-    this.pending ??= this.readPage();
-    const result = await this.pending;
-    this.pending = undefined;
-    if (result.ok) {
-      this.content = result.value;
-      this.refreshRequired = false;
-    }
+    // Strict remounts can share a read. A public read started before editing
+    // cannot establish the baseline for a new draft.
+    const editor = this.editors > 0;
+    if (!this.pending || (editor && !this.pending.editor))
+      this.pending = { editor, reply: this.readPage() };
+    const pending = this.pending;
+    const result = await pending.reply;
+    if (this.pending === pending) this.pending = undefined;
     if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
@@ -201,8 +208,17 @@ export class PageService
       });
       return;
     }
-    this.patch({ content: result.value, status: 'ready' });
+    this.acceptFreshPage(result.value);
   };
+
+  // A page read also carries the canonical registry entry. Only accepted
+  // responses advance both caches, never a stale completion or a cache hit.
+  private acceptFreshPage(content: PageContent) {
+    this.content = content;
+    this.refreshRequired = false;
+    this.site.updatePage(content.page);
+    this.patch({ content, status: 'ready', error: null });
+  }
 
   private async readPage(): Promise<ContentResult<PageContent>> {
     const unavailable = rejectContent(
@@ -225,10 +241,7 @@ export class PageService
       return rejectContent(
         'Could not confirm the save. Check your connection and try again to refresh the page before saving.',
       );
-    this.content = current.value;
-    this.refreshRequired = false;
-    this.patch({ content: current.value, error: null });
-    this.site.updatePage(current.value.page);
+    this.acceptFreshPage(current.value);
     return rejectContent(
       'Could not confirm the save. The page was refreshed. Check the saved content before trying again.',
     );
@@ -238,8 +251,10 @@ export class PageService
     request: (content: PageContent) => Promise<ContentResult<T>>,
     reconcile: (content: PageContent, value: T) => PageContent | null,
     allow: (content: PageContent) => boolean = () => true,
-    after?: (value: T) => void,
+    options: MutationOptions<T> = {},
   ): Promise<ContentResult<T>> {
+    if (publishingPaused(this.session.getSnapshot()))
+      return rejectContent('Verify your editor session before publishing.');
     const content = this.content;
     if (content === null)
       return rejectContent('Wait for the page to finish loading.');
@@ -261,7 +276,23 @@ export class PageService
         );
         if (!result.ok) {
           const { status } = result.error;
-          if (
+          if (status === 409 || status === 412 || status === 428) {
+            // The old slug may now belong to another page. Resolve the original
+            // ID before showing recovery instructions. Leave the open editor
+            // plan and its reviewed revision intact, even after a fresh read.
+            const current = await this.readPage();
+            if (current.ok) this.acceptFreshPage(current.value);
+            else
+              result = {
+                ok: false,
+                error: {
+                  status,
+                  detail:
+                    'Your changes were not saved. The latest page could not be loaded. Copy your edits, then reopen the page from /cms.',
+                  fields: {},
+                },
+              };
+          } else if (
             status === null ||
             status >= 500 ||
             (status >= 200 && status < 300)
@@ -277,11 +308,11 @@ export class PageService
           );
         else {
           this.content = next;
-          // A successful write can invalidate the cached selection. Keep the
-          // save successful even if the follow-up read needs a retry.
+          // A successful write can invalidate the cached order or selection.
+          // Keep the save successful even if the new read needs a retry.
           if (next === null) await this.load();
           else this.patch({ content: next, error: null });
-          after?.(result.value);
+          options.after?.(result.value);
         }
       }
     } catch {
@@ -296,6 +327,7 @@ export class PageService
         this.session,
         returnTo,
         revision,
+        options.validation === 'toast',
       );
     return result;
   }
@@ -307,10 +339,11 @@ export class PageService
     upsert: (content: PageContent, value: T) => PageContent | null = (
       content,
       value,
-    ) =>
-      value.pageId === this.pageId
-        ? policy.replace(content, upsertRecord(policy.rows(content)!, value))
-        : content,
+    ) => {
+      if (value.pageId !== this.pageId) return content;
+      const rows = upsertRecord(policy.rows(content)!, value);
+      return rows === null ? null : policy.replace(content, rows);
+    },
     remove: (content: PageContent, id: string) => PageContent | null = (
       content,
       id,
@@ -338,12 +371,12 @@ export class PageService
             value.id === id ? upsert(content, value) : content,
           (content) => member(content, id),
         ),
-      remove: (id, expectedRevision) =>
+      remove: (original) =>
         this.mutate(
-          () => source.remove(id, expectedRevision),
-          (content) => remove(content, id),
-          (content) => member(content, id),
-          () => afterRemove?.(id),
+          () => source.remove(original),
+          (content) => remove(content, original.id),
+          (content) => member(content, original.id),
+          { after: () => afterRemove?.(original.id) },
         ),
     };
   }
@@ -353,7 +386,7 @@ export class PageService
       () => this.repository.metadata(this.pageId, input),
       withMetadata,
       undefined,
-      (page) => this.site.updatePage(page),
+      { after: (page) => this.site.updatePage(page) },
     );
   readonly copy: PageController['copy'] = {
     create: (input) =>
@@ -412,6 +445,7 @@ export class PageService
       (content) =>
         (itemId === null || input.targetRevision !== null) &&
         withFeaturedItem(content, input) !== content,
+      { validation: 'toast' },
     );
   };
   reorder: PageController['reorder'] = (input) => {
@@ -428,6 +462,43 @@ export class PageService
           ? withCollectionOrder(content, value)
           : content,
       (content) => withCollectionOrder(content, scoped) !== content,
+      { validation: 'toast' },
     );
+  };
+  move: PageController['move'] = (input) => {
+    const content = this.content;
+    const ids = content === null ? null : collectionIds(content, input);
+    if (
+      ids === null ||
+      !ids.includes(input.itemId) ||
+      input.itemId === input.beforeId ||
+      (input.beforeId !== null && !ids.includes(input.beforeId))
+    )
+      return Promise.resolve(
+        rejectContent(
+          'This position is not available. Refresh the page and try again.',
+        ),
+      );
+    const orderedIds = ids.filter((id) => id !== input.itemId);
+    const index =
+      input.beforeId === null
+        ? orderedIds.length
+        : orderedIds.indexOf(input.beforeId);
+    if (ids[index] === input.itemId)
+      return Promise.resolve({
+        ok: true,
+        value: {
+          pageId: this.pageId,
+          collection: input.collection,
+          section: input.section,
+          orderedIds: ids,
+        },
+      });
+    orderedIds.splice(index, 0, input.itemId);
+    return this.reorder({
+      collection: input.collection,
+      section: input.section,
+      orderedIds,
+    });
   };
 }

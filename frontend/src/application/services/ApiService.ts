@@ -14,13 +14,19 @@ export class ApiService implements Api {
     path: string,
     method: Method = 'GET',
     body?: unknown,
+    condition?: { readonly idempotencyKey: string },
   ): Promise<Reply<T | null>> {
+    const isContact = path === '/api/v2/contact/';
     const reply = await this.http.request<T>(
       path,
       method,
       body,
-      method !== 'GET' && path !== '/api/v2/contact/',
+      method !== 'GET' && !isContact,
+      isContact ? 'content' : 'json',
+      condition,
     );
+    // Contact owns its delivery feedback, including ambiguous network failures.
+    if (isContact) return reply;
     const alert = getRequestAlert(reply.status);
     if (alert) {
       this.notifications.show(alert);

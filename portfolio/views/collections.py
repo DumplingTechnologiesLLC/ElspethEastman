@@ -1,21 +1,22 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 
-from portfolio.api import ContentAPIView
+from portfolio.api import ContentAPIView, ContentCreateAPIView
 from portfolio.models import Eyebrow, TriviaItem
 from portfolio.serializers.collection_input import (
     EyebrowCreateSerializer, EyebrowPatchSerializer, TriviaCreateSerializer, TriviaPatchSerializer,
 )
 from portfolio.serializers.eyebrow import EyebrowSerializer
 from portfolio.serializers.trivia import TriviaSerializer
-from portfolio.services.ownership import locked_page, require_delete_revision
+from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_delete_revision
 from portfolio.services.owned_collections import OwnedCollection
 
 
-class OwnedCollectionAPIView(ContentAPIView):
+class OwnedCollectionAPIView(ContentCreateAPIView):
     """Write one collection while keeping its owner and ordering server-owned."""
 
-    def post(self, request):
+    def create(self, request):
         serializer = self.create_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
