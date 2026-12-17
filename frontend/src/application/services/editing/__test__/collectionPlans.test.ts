@@ -160,7 +160,9 @@ it.each(cases)(
       expectedRevision: revision,
     });
     await edit.remove!();
-    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(id, revision);
+    expect(page[port].remove).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id, revision }),
+    );
     const create = plan({ type, id: null })!;
     expect(create.draft.canDelete).toBe(false);
     expect(create.remove).toBeUndefined();
@@ -194,8 +196,11 @@ it('keeps the revision of an open entry draft when the page receives newer data'
   await opened.save(opened.draft);
   await opened.remove!();
   expect(page.entries.remove).toHaveBeenCalledWith(
-    target.id,
-    'original-entry-revision',
+    expect.objectContaining({
+      id: target.id,
+      revision: 'original-entry-revision',
+      isFeatured: false,
+    }),
   );
   expect(page.entries.update).toHaveBeenLastCalledWith(
     target.id,
@@ -206,6 +211,27 @@ it('keeps the revision of an open entry draft when the page receives newer data'
   expect(page.entries.update).toHaveBeenLastCalledWith(
     target.id,
     expect.objectContaining({ expectedRevision: 'updated-entry-revision' }),
+  );
+});
+
+it('accepts optional multiline cover text when creating and editing a release', async () => {
+  const { page, plan } = fixture(toPageContent(aMusicDTO()));
+  const id = aReleaseDTO().id;
+  const edit = plan({ type: PageCollection.Releases, id })!;
+  const create = plan({ type: PageCollection.Releases, id: null })!;
+  for (const { draft } of [create, edit]) {
+    expect(
+      draft.fields.find(({ key }) => key === Key.ArtworkTitle),
+    ).toMatchObject({
+      kind: 'textarea',
+      required: false,
+    });
+  }
+  const artworkTitle = 'Elspeth!\nThe Musical';
+  await edit.save(change(edit.draft, Key.ArtworkTitle, artworkTitle));
+  expect(page.releases.update).toHaveBeenCalledWith(
+    id,
+    expect.objectContaining({ artworkTitle }),
   );
 });
 
@@ -491,4 +517,28 @@ it('hides stream captions and facts, preserving only the values that still belon
   expect(page.entries.create).toHaveBeenLastCalledWith(
     expect.objectContaining({ image: null, metadata: [] }),
   );
+});
+
+it('requests responsive images for practice and both release editors', () => {
+  const { plan } = fixture(toPageContent(aMusicDTO()));
+  expect(plan({ type: 'practice' })?.responsiveImage).toBe(true);
+  for (const id of [null, aReleaseDTO().id]) {
+    expect(plan({ type: PageCollection.Releases, id })?.responsiveImage).toBe(
+      true,
+    );
+  }
+});
+
+it('requests responsive artwork when creating or editing a role, press item, or stream', () => {
+  for (const dto of [aVoiceoverDTO(), aPressDTO(), aStreamingDTO()]) {
+    const { plan } = fixture(toPageContent(dto));
+    for (const id of [null, '00000000-0000-4000-8000-000000000028']) {
+      expect(
+        plan({ type: PageCollection.ContentEntries, id })?.responsiveImage,
+      ).toBe(true);
+    }
+    expect(
+      plan({ type: PageCollection.ContentEntries, id: 'missing' }),
+    ).toBeNull();
+  }
 });

@@ -283,3 +283,30 @@ it('identifies the saved record, focuses Keep item, and backs out of confirmatio
   view.rerender(<ContentEditor {...props} />);
   expect(screen.getByRole('button', { name: 'Delete item' })).toHaveFocus();
 });
+
+it('keeps the draft editable but pauses submit and deletion until the editor session recovers', async () => {
+  const retry = vi.fn();
+  const save = vi.fn();
+  const check = { paused: true, verification: 'unavailable' as const, retry };
+  const view = render(
+    <ContentEditor {...editorView} check={check} save={save} />,
+  );
+  const publish = screen.getByRole('button', { name: 'Publish changes' });
+  expect(publish).toBeDisabled();
+  fireEvent.submit(publish.closest('form')!);
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry session check' }));
+  expect(retry).toHaveBeenCalledOnce();
+  view.rerender(
+    <ContentEditor
+      {...editorView}
+      check={{ ...check, verification: 'checking' }}
+      confirmingDelete
+    />,
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('Checking');
+  expect(
+    screen.getByRole('button', { name: 'Delete permanently' }),
+  ).toBeDisabled();
+  await editorView.check.retry();
+});

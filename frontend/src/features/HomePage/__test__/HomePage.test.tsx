@@ -99,7 +99,9 @@ it('delegates CMS intents while keeping the same public content', () => {
     />,
   );
   expect(
-    screen.getAllByRole('group', { name: 'identity label editor controls' }),
+    screen.getAllByRole('group', {
+      name: /^identity label \d+ .* editor controls$/,
+    }),
   ).toHaveLength(3);
   expect(screen.queryByText('·')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Page settings' }));

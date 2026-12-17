@@ -4,6 +4,7 @@ import { EditorFieldKey as Key } from '../../domain/models/ContentEditor';
 import streamImage from '../../assets/design/stream.png';
 const noop = () => {};
 export const editorView = {
+  check: { paused: false, verification: undefined, retry: async () => {} },
   form: {
     title: 'Edit entry',
     canDelete: true,

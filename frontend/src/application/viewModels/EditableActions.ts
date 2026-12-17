@@ -5,7 +5,7 @@ export interface EditableActions {
   readonly order: EditableOrderActions | null;
   readonly feature: {
     readonly label: string;
-    readonly apply: () => void;
+    readonly apply: () => Promise<void>;
   } | null;
 }
 export interface EditableOrderActions {

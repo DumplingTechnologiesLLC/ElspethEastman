@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import { PageBoundary } from '../../ui/PageBoundary/PageBoundary.presentational';
 import { CopyBlocks } from '../../ui/CopyBlocks/CopyBlocks.presentational';
+import { editorLabel } from '../../ui/Editable/editorLabel';
 import { Editable } from '../../ui/Editable/Editable.presentational';
 import { Button, IconButton } from '../../ui/Controls/Controls.presentational';
 import { tokens } from '../../ui/tokens.stylex';
@@ -197,8 +198,10 @@ export function HomePage({
           )}
           {identities.map((identity, index) => (
             <Editable
+              inCollection
               key={identity.id}
-              label="identity label"
+              label={editorLabel('identity label', index, identity.label)}
+              placement="inline"
               actions={identity.actions}
             >
               <span {...stylex.props(css.identityItem)}>

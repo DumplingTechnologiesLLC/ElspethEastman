@@ -91,9 +91,12 @@ const css = stylex.create({
   },
   metadata: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))',
+    gridTemplateColumns: {
+      default: 'repeat(auto-fit,minmax(150px,1fr))',
+      '@media (max-width: 760px)': 'minmax(0,1.05fr) minmax(0,1fr)',
+    },
     alignItems: 'start',
-    gap: 20,
+    gap: { default: 20, '@media (max-width: 760px)': 16 },
   },
   fact: {
     margin: 0,
@@ -104,7 +107,7 @@ const css = stylex.create({
   },
   label: {
     fontFamily: tokens.sans,
-    fontSize: 10,
+    fontSize: { default: 10, '@media (max-width: 760px)': 8.6 },
     letterSpacing: '1px',
     textTransform: 'uppercase',
     color: tokens.secondary,
@@ -112,8 +115,8 @@ const css = stylex.create({
   },
   value: {
     fontFamily: tokens.sans,
-    fontSize: 13,
-    lineHeight: 1.45,
+    fontSize: { default: 13, '@media (max-width: 760px)': 11.8 },
+    lineHeight: { default: 1.45, '@media (max-width: 760px)': '16px' },
     color: tokens.foreground,
     margin: 0,
   },
@@ -176,6 +179,12 @@ export function WorkDetail({
                 <dd {...stylex.props(css.value)}>{item.value}</dd>
               </dl>
             ))}
+            {entry.category != null && (
+              <dl {...stylex.props(css.fact)}>
+                <dt {...stylex.props(css.label)}>Category</dt>
+                <dd {...stylex.props(css.value)}>{entry.category}</dd>
+              </dl>
+            )}
             {entry.action !== null && (
               <ActionLink
                 href={entry.action.href}
