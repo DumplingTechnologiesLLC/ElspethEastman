@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { baseURL, environment, python } from './e2e/environment.ts';
+import { baseURL, environment } from './e2e/environment.ts';
 
 export default defineConfig({
   testDir: './e2e',
@@ -10,7 +10,9 @@ export default defineConfig({
   maxFailures: process.env.CI ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 30_000,
-  globalTimeout: 15 * 60_000,
+  // Each CI job runs its assigned projects serially against its own database.
+  // Reserve four minutes of the job for setup and artifact collection.
+  globalTimeout: (process.env.CI ? 21 : 15) * 60_000,
   expect: {
     timeout: 10_000,
     toHaveScreenshot: {
@@ -87,7 +89,8 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
     {
-      command: `${python} -m http.server 6006 --bind 127.0.0.1 --directory storybook-static`,
+      command:
+        'node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 6006 --strictPort --outDir ../storybook-static',
       url: 'http://127.0.0.1:6006',
       reuseExistingServer: false,
       timeout: 30000,

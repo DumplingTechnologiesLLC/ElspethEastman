@@ -100,9 +100,20 @@ jobs:
           name: backend-coverage-${{ github.event_name }}
           path: coverage.xml
           retention-days: 7
-  playwright:
-    name: Playwright
+  browsers:
+    name: Browser tests (${{ matrix.suite }})
     needs: frontend
+    # Each job gets an independent runner, PostgreSQL service and media root.
+    # Balance the slower desktop suites with the smaller projects.
+    strategy:
+      matrix:
+        include:
+          - suite: chromium
+            projects: --project=chromium --project=mobile-chromium --project=visual --project=storybook
+          - suite: firefox
+            projects: --project=firefox --project=api
+          - suite: webkit
+            projects: --project=webkit --project=mobile-webkit
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -134,12 +145,23 @@ jobs:
         with:
           name: storybook-build
           path: storybook-static
-      - run: pnpm test:e2e:docker
+      - run: pnpm test:e2e:docker ${{ matrix.projects }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-results-${{ github.event_name }}
+          name: playwright-results-${{ github.event_name }}-${{ matrix.suite }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
+
+  # Keep the existing branch protection check. Never pass a skipped matrix.
+  playwright:
+    name: Playwright
+    needs: browsers
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all browser suites to pass
+        run: test "${{ needs.browsers.result }}" = success
