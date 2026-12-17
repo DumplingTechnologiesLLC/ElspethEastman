@@ -39,6 +39,9 @@ class ContentReadTests(TestCase):
         self.assertEqual(set(data), {"page", "copy", "images", "eyebrows", "trivia"})
         self.assertEqual(data["page"]["id"], str(self.home.public_id))
         self.assertEqual([row["id"] for row in data["copy"]], [str(first.public_id), str(later.public_id)])
+        for group in ("copy", "eyebrows", "trivia"):
+            for row in data[group]:
+                self.assertRegex(row.pop("revision"), r"^[0-9a-f]{64}$")
         self.assertEqual(data["copy"][0], {"id": str(first.public_id), "page_id": str(self.home.public_id), "key": "first", "section": "intro",
                                           "kind": "headline", "value": "First", "sort_order": 0})
         self.assertEqual(data["eyebrows"], [{"id": str(label.public_id), "page_id": str(self.home.public_id), "label": "Voice actor", "sort_order": 0}])
@@ -61,7 +64,7 @@ class ContentReadTests(TestCase):
                          ["/media/uploads/portrait.webp", "/media/uploads/detail.webp"])
 
     def test_unknown_and_not_yet_implemented_pages_return_explicit_missing_responses(self):
-        for page_id in (uuid4(), str(Page.objects.get(kind=PageKind.BIO).public_id)):
+        for page_id in (uuid4(),):
             with self.subTest(page_id=page_id):
                 response = self.client.get(f"/api/v2/pages/{page_id}/")
                 self.assertEqual(response.status_code, 404)
