@@ -203,3 +203,79 @@ it('copies canonical collection order and rejects unknown wire discriminators', 
     } as unknown as CollectionOrderDTO),
   ).toThrow('Unsupported collection');
 });
+
+it('rejects a whole page if even one entry belongs to another page', () => {
+  const press = aPressDTO();
+  press.entries.push(
+    anEntryDTO({ id: '00000000-0000-4000-8000-0000000000ff', metadata: [] }),
+  );
+  expect(() => toPageContent(press)).toThrow('Page ownership mismatch');
+});
+
+it('checks ownership of shared records, page collections, and features', () => {
+  const home = aHomeDTO();
+  const voice = aVoiceoverDTO();
+  const music = aMusicDTO();
+  const streaming = aStreamingDTO();
+  const press = aPressDTO();
+  const bio = aBioDTO();
+  for (const [dto, rows] of [
+    [home, [...home.copy, ...home.images, ...home.eyebrows, ...home.trivia]],
+    [voice, [...voice.roles, voice.feature]],
+    [music, [...music.releases, music.feature]],
+    [streaming, [...streaming.entries, ...streaming.clips, streaming.feature]],
+    [press, [...press.entries, ...press.appearances, press.feature]],
+    [bio, [...bio.chapters, ...bio.current_items]],
+  ] as const) {
+    for (const row of rows) {
+      row.page_id = '00000000-0000-4000-8000-0000000000ff';
+      expect(() => toPageContent(dto)).toThrow('Page ownership mismatch');
+      row.page_id = dto.page.id;
+    }
+  }
+});
+
+it('does not infer ownership from matching empty IDs', () => {
+  const home = aHomeDTO();
+  home.page.id = '';
+  home.copy[0]!.page_id = '';
+  expect(() => toPageContent(home)).toThrow('Page ownership mismatch');
+  const entry = anEntryDTO();
+  entry.id = '';
+  entry.metadata[0]!.entry_id = '';
+  expect(() => toContentEntry(entry)).toThrow('Entry ownership mismatch');
+});
+
+it('rejects metadata belonging to a different entry', () => {
+  const entry = anEntryDTO();
+  entry.metadata[0]!.entry_id = '00000000-0000-4000-8000-0000000000ff';
+  expect(() => toContentEntry(entry)).toThrow('Entry ownership mismatch');
+});
+
+it.each([null, '2024-02-29T10:20:30Z', '2026-10-01T14:30:00.123456Z'])(
+  'keeps the exact publication timestamp %s',
+  (published_at) => {
+    expect(toContentEntry(anEntryDTO({ published_at })).publishedAt).toBe(
+      published_at,
+    );
+  },
+);
+
+it.each([
+  undefined,
+  0,
+  '',
+  'invalid',
+  '2026',
+  '2026-01-01T12:00:00',
+  '2026-02-29T12:00:00Z',
+  '2026-12-01T24:00:00Z',
+  '2026-13-01T00:00:00Z',
+])(
+  'rejects an invalid publication timestamp %s before rendering',
+  (timestamp) => {
+    const press = aPressDTO();
+    press.entries[0]!.published_at = timestamp as string;
+    expect(() => toPageContent(press)).toThrow('Invalid publication timestamp');
+  },
+);

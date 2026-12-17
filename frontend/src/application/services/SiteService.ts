@@ -14,21 +14,14 @@ import { Store } from './Store';
 
 export class SiteService extends Store<SiteState> implements SiteController {
   private pages: readonly Page[] | undefined;
-  private pending:
-    | { revision: number; reply: Promise<ContentResult<readonly Page[]>> }
-    | undefined;
+  private pending: Promise<ContentResult<readonly Page[]>> | undefined;
   private version = 0;
 
   constructor(
     private repository: Pick<ContentRepository, 'site'>,
     private session: Pick<
       Session,
-      | 'getSnapshot'
-      | 'subscribe'
-      | 'navigate'
-      | 'replace'
-      | 'expire'
-      | 'revision'
+      'getSnapshot' | 'subscribe' | 'navigate' | 'replace'
     >,
     private alerts: UIAlerts,
     readonly year: number,
@@ -62,41 +55,35 @@ export class SiteService extends Store<SiteState> implements SiteController {
     const version = ++this.version;
     const { path, authenticated } = this.session.getSnapshot();
     if (this.pages !== undefined) {
-      this.patch({
-        pages: this.pages,
-        path,
-        authenticated,
-        route: resolvePageRoute(path, this.pages),
-        status: 'ready',
-        error: null,
-      });
+      this.showPages(this.pages, path, authenticated);
       return;
     }
-    this.patch({ path, authenticated, status: 'loading', error: null });
-    this.pending ??= {
-      revision: this.session.revision(),
-      reply: this.repository
-        .site()
-        .catch((): ContentResult<readonly Page[]> => ({
-          ok: false,
-          error: {
-            status: null,
-            detail: 'Could not load the site. Please try again.',
-            fields: {},
-          },
-        })),
-    };
-    const { revision, reply } = this.pending;
-    const result = await reply;
+    const state = this.getSnapshot();
+    this.patch({
+      path,
+      authenticated,
+      pages: [],
+      // A refresh keeps the active page identity until the visitor navigates.
+      route: path === state.path ? state.route : resolvePageRoute(path, []),
+      status: 'loading',
+      error: null,
+    });
+    this.pending ??= this.repository
+      .site()
+      .catch((): ContentResult<readonly Page[]> => ({
+        ok: false,
+        error: {
+          status: null,
+          detail: 'Could not load the site. Please try again.',
+          fields: {},
+        },
+      }));
+    const result = await this.pending;
     this.pending = undefined;
     if (result.ok) this.pages = result.value;
     if (version !== this.version) return;
     if (!result.ok) {
       this.patch({ status: 'error', error: result.error });
-      if (result.error.status === 403) {
-        this.session.expire(path, revision);
-        return;
-      }
       this.alerts.show({
         title: 'Could not load the site',
         content: result.error.detail,
@@ -104,12 +91,32 @@ export class SiteService extends Store<SiteState> implements SiteController {
       });
       return;
     }
-    this.patch({
-      pages: result.value,
-      route: resolvePageRoute(path, result.value),
-      status: 'ready',
-    });
+    this.showPages(result.value, path, authenticated);
   };
+
+  private showPages(
+    pages: readonly Page[],
+    path: string,
+    authenticated: boolean,
+  ) {
+    const state = this.getSnapshot();
+    const { route } = state;
+    let next = path;
+    if (route.type === 'page' && path === state.path) {
+      const current = pages.find((candidate) => candidate.id === route.page.id);
+      if (current && current.slug !== route.page.slug)
+        next = renamedPagePath(path, current, route.editor);
+    }
+    this.patch({
+      pages,
+      authenticated,
+      path: next,
+      route: resolvePageRoute(next, pages),
+      status: 'ready',
+      error: null,
+    });
+    if (next !== path) this.session.replace(next);
+  }
 
   navigate = (path: string) => this.session.navigate(path);
 
@@ -124,15 +131,19 @@ export class SiteService extends Store<SiteState> implements SiteController {
     const state = this.getSnapshot();
     const existing = state.pages.find((candidate) => candidate.id === page.id);
     if (existing === undefined || existing.kind !== page.kind) return;
-    const pages = state.pages.map((candidate) =>
+    // Another tab may have moved the previous owner of this slug.
+    if (
+      state.pages.some(
+        (candidate) => candidate.id !== page.id && candidate.slug === page.slug,
+      )
+    ) {
+      this.pages = undefined;
+      void this.load();
+      return;
+    }
+    this.pages = state.pages.map((candidate) =>
       candidate.id === page.id ? page : candidate,
     );
-    const path =
-      state.route.type === 'page' && state.route.page.id === page.id
-        ? renamedPagePath(state.path, page, state.route.editor)
-        : state.path;
-    this.pages = pages;
-    this.patch({ pages, path, route: resolvePageRoute(path, pages) });
-    if (path !== state.path) this.session.replace(path);
+    this.showPages(this.pages, state.path, state.authenticated);
   };
 }

@@ -180,9 +180,26 @@ class ApiContractTests(TestCase):
             response = view.patch(view.request, project.id)
             self.assertEqual(response.status_code, status)
 
-    def test_legacy_missing_bulk_item_error_remains_characterized(self):
-        with self.assertRaises(UnboundLocalError):
-            self.send('patch', '/api/projects/list/batch_update/', [{'id': 999999, 'title': 'Missing', 'src': 'video'}])
+    def test_bulk_update_returns_the_missing_project_id_without_saving_other_projects(self):
+        existing = Project.objects.create(title='Original', src='video')
+        deleted = Project.objects.create(title='Deleted', src='video')
+        deleted_id = str(deleted.public_id)
+        deleted.delete()
+        stale = {'id': deleted_id, 'title': 'Deleted', 'src': 'video'}
+        update = {'id': str(existing.public_id), 'title': 'Updated', 'src': 'video'}
+        for batch in ([stale, update], [update, stale]):
+            with self.subTest(batch=batch):
+                response = self.send('patch', '/api/projects/list/batch_update/', batch)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json()['id'], deleted_id)
+                existing.refresh_from_db()
+                self.assertEqual(existing.title, 'Original')
+
+    def test_bulk_update_rejects_invalid_batch_shape_and_ids(self):
+        for batch in ({'id': 'not-a-list'}, [{'id': 'not-a-uuid'}], [{}], [None]):
+            with self.subTest(batch=batch):
+                response = self.send('patch', '/api/projects/list/batch_update/', batch)
+                self.assertEqual(response.status_code, 400)
 
     def test_authenticated_client_renders_with_a_session(self):
         request = APIRequestFactory().get('/cms')
