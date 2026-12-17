@@ -39,5 +39,5 @@ class MediaAssetAPIView(ContentAPIView):
         serializer = MediaUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        asset = store_upload(data["file"], data["decoded"], data["credit"], data["source_url"], rollback=rollback)
+        asset = store_upload(data["image"], data["credit"], data["source_url"], rollback=rollback)
         return Response(MediaAssetSerializer(asset).data, status=201)

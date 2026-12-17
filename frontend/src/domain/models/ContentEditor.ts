@@ -40,6 +40,12 @@ export interface EditorField {
   readonly options: readonly string[];
 }
 export interface EditorImage {
+  /** Browser-only selection and the description to restore if the file is rejected. */
+  readonly pending?: {
+    readonly file: File;
+    readonly previousAlt: string;
+    readonly previousCaption: string;
+  };
   readonly asset: MediaAsset | null;
   readonly required: boolean;
 }
@@ -55,6 +61,7 @@ export interface ContentDraft {
   readonly image: EditorImage | null;
   readonly rows: EditorRows | null;
   readonly canDelete: boolean;
+  readonly deleteLabel: string;
 }
 export interface ContentEditorState {
   readonly draft: ContentDraft | null;

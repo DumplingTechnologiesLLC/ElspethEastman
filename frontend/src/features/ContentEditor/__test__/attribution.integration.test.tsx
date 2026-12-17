@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fixturePorts } from '../../../../../test/fakes';
@@ -9,6 +9,13 @@ import {
   aStreamingDTO,
 } from '../../../../../test/contentFixtures';
 import { ContentEditorWired } from '../ContentEditor.wired';
+
+beforeEach(() => {
+  Object.defineProperties(URL, {
+    createObjectURL: { configurable: true, value: vi.fn(() => 'blob:local') },
+    revokeObjectURL: { configurable: true, value: vi.fn() },
+  });
+});
 
 it('retains the wired editor attribution from upload through the published image association', async () => {
   const user = userEvent.setup();
@@ -49,16 +56,25 @@ it('retains the wired editor attribution from upload through the published image
   );
   const credit = screen.getByLabelText('New image credit');
   const source = screen.getByLabelText('New image source URL');
-  await user.type(credit, uploaded.credit);
-  await user.type(source, uploaded.source_url);
   await user.upload(
     screen.getByLabelText('Choose image'),
     new File(['image'], 'portrait.png', { type: 'image/png' }),
   );
-  expect(credit).toBeDisabled();
-  expect(source).toBeDisabled();
+  expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:local');
+  await user.type(credit, uploaded.credit);
+  await user.type(source, uploaded.source_url);
   const alt = screen.getByLabelText('Image alt text');
   const caption = screen.getByLabelText('Image caption');
+  expect(alt).toHaveValue('');
+  expect(caption).toHaveValue('');
+  await user.click(screen.getByRole('button', { name: 'Publish changes' }));
+  expect(alt).toHaveFocus();
+  expect(alt).toBeInvalid();
+  expect(ports.http.request).toHaveBeenCalledOnce();
+  await user.type(alt, 'Replacement portrait');
+  await user.click(screen.getByRole('button', { name: 'Publish changes' }));
+  expect(credit).toBeDisabled();
+  expect(source).toBeDisabled();
   expect(alt).toBeDisabled();
   expect(caption).toBeDisabled();
   await waitFor(() =>
@@ -78,19 +94,7 @@ it('retains the wired editor attribution from upload through the published image
   expect((body as FormData).get('credit')).toBe(uploaded.credit);
   expect((body as FormData).get('source_url')).toBe(uploaded.source_url);
   await act(async () => release());
-  expect(credit).toHaveValue(uploaded.credit);
-  expect(source).toHaveValue(uploaded.source_url);
-  expect(alt).toHaveValue('');
-  expect(caption).toHaveValue('');
-  await user.click(screen.getByRole('button', { name: 'Publish changes' }));
-  expect(alt).toHaveFocus();
-  expect(alt).toBeInvalid();
-  await user.type(alt, 'Replacement portrait');
-  await user.type(credit, 'Discarded edit');
-  await user.type(source, '/discarded');
-  expect(credit).toHaveValue(uploaded.credit);
-  expect(source).toHaveValue(uploaded.source_url);
-  await user.click(screen.getByRole('button', { name: 'Publish changes' }));
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');
   await waitFor(() =>
     expect(services.editor(dto.page.id).getSnapshot().draft).toBeNull(),
   );
@@ -141,6 +145,8 @@ it('shows stream alt text only with a selected image and keeps unsupported field
   expect(screen.queryByLabelText('Image caption')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Remove image' }));
   expect(screen.queryByLabelText('Image alt text')).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');
+  expect(ports.http.request).toHaveBeenCalledOnce();
   act(() =>
     editor.open({
       type: PageCollection.ContentEntries,

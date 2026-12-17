@@ -88,12 +88,18 @@ class ContactSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Contact
+        extra_kwargs = {'message': {'max_length': 4000}}
         fields = (
             'id',
             'name',
             'email',
             'message'
         )
+
+    def validate_name(self, name):
+        if '\r' in name or '\n' in name:
+            raise serializers.ValidationError('Enter your name on a single line.')
+        return name
 
 
 class SkillsSerializer(serializers.ModelSerializer):
