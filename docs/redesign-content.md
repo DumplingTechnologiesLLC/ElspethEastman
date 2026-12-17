@@ -20,6 +20,12 @@ Legacy `Project`, `Experience`, `Skills`, affiliations, and footer records remai
 
 Storybook and browser fixtures contain the complete Figma examples for reviewing every layout. Their `example.invalid` destinations are test data and do not enter the seed migration. Persistent staging/production uploads retain the separate configuration gate described in [media storage](media-storage.md); Review Apps and browser tests use isolated disposable storage.
 
+## Switching to the redesigned CMS
+
+Before deployment, ask editors to copy any unsaved changes and close old CMS tabs. After deployment, open `/cms` and review the current page before reapplying those changes. An old tab may give no feedback when the server rejects a save.
+
+The legacy content APIs keep historical records readable for reconciliation. Authenticated writes return HTTP 405 on archived resources or HTTP 410 on retired write-only URLs. The redesign publishes through `/api/v2/`. Login, logout and contact submissions continue to work on both API versions.
+
 ## Concurrent CMS edits
 
 A draft keeps the snapshot the editor reviewed. The API reloads the affected records under the page or page registry lock and checks that snapshot before writing. When a write conflicts, the editor reloads the page by its immutable ID to pick up a rename before suggesting a refresh. The open draft keeps its original preconditions. Copy any changes you want to keep, refresh the page, and review the current version before publishing again. If the current page cannot be loaded, reopen it from `/cms` after copying your edits.

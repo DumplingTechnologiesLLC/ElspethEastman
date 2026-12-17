@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { deploymentArtifacts, revision } from '../tooling/deploymentArtifacts';
 import viteConfig from '../vite.config';
 import vitestConfig from '../vitest.config';
@@ -59,16 +60,45 @@ it('emits Django-compatible deployment manifests and rejects a build with no ent
       { emitFile },
       {},
       {
-        style: { type: 'asset' },
-        entry: { type: 'chunk', isEntry: true, fileName: 'static/js/app.js' },
+        logo: { type: 'asset', fileName: 'static/logo.png' },
+        style: { type: 'asset', fileName: 'static/app.css', source: 'body {}' },
+        entry: {
+          type: 'chunk',
+          isEntry: true,
+          fileName: 'static/js/app.js',
+          code: 'start()',
+        },
       },
     );
+    expect(emitFile).toHaveBeenCalledWith({
+      type: 'asset',
+      fileName: 'static/revision.json',
+      source: JSON.stringify({
+        commit: 'a'.repeat(40),
+        entry: '/static/js/app.js',
+        sha256: {
+          '/static/app.css': createHash('sha256')
+            .update('body {}')
+            .digest('hex'),
+          '/static/js/app.js': createHash('sha256')
+            .update('start()')
+            .digest('hex'),
+        },
+      }),
+    });
     delete process.env.SOURCE_VERSION;
     delete process.env.GITHUB_SHA;
     generate.call(
       { emitFile },
       {},
-      { entry: { type: 'chunk', isEntry: true, fileName: 'static/js/app.js' } },
+      {
+        entry: {
+          type: 'chunk',
+          isEntry: true,
+          fileName: 'static/js/app.js',
+          code: 'start()',
+        },
+      },
     );
     expect(emitFile).toHaveBeenCalledWith({
       type: 'asset',
