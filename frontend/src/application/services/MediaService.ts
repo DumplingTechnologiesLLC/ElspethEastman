@@ -1,3 +1,4 @@
+import { publishingPaused } from '../../domain/models/SessionState';
 import { rejectContent } from '../../domain/models/ContentResult';
 import { isSupportedImageMime } from '../../domain/models/MediaAsset';
 import type { ContentRepository } from '../../domain/ports/ContentRepository';
@@ -19,30 +20,30 @@ export class MediaService extends Store<MediaState> implements MediaController {
   ) {
     super({ uploading: false });
   }
+  validateFile: MediaController['validateFile'] = (file) => {
+    if (file.size > this.maxUploadBytes)
+      return rejectContent(
+        'Choose an image no larger than ' +
+          this.maxUploadBytes.toLocaleString() +
+          ' bytes.',
+      );
+    if (!isSupportedImageMime(file.type) || file.size === 0)
+      return rejectContent('Choose a nonempty JPEG, PNG, or WebP image.');
+    return null;
+  };
   upload: MediaController['upload'] = async (input, keyForDigest) => {
     if (this.getSnapshot().uploading)
       return rejectContent('An image upload is already in progress.');
-    const oversized = input.file.size > this.maxUploadBytes;
-    if (
-      oversized ||
-      !isSupportedImageMime(input.file.type) ||
-      input.file.size === 0
-    ) {
-      const result = rejectContent(
-        oversized
-          ? 'Choose an image no larger than ' +
-              this.maxUploadBytes.toLocaleString() +
-              ' bytes.'
-          : 'Choose a nonempty JPEG, PNG, or WebP image.',
-      );
+    const invalid = this.validateFile(input.file);
+    if (invalid !== null) {
       reportContentFailure(
-        result.error,
+        invalid.error,
         this.alerts,
         this.session,
         this.session.getSnapshot().path,
         this.session.revision(),
       );
-      return result;
+      return invalid;
     }
     const returnTo = this.session.getSnapshot().path;
     this.patch({ uploading: true });
@@ -56,6 +57,8 @@ export class MediaService extends Store<MediaState> implements MediaController {
         if (idempotencyKey === null) return rejectContent('Upload cancelled.');
         input = { ...input, idempotencyKey };
       }
+      if (publishingPaused(this.session.getSnapshot()))
+        return rejectContent('Verify your editor session before publishing.');
       const result = await this.repository.upload(input);
       if (!result.ok)
         reportContentFailure(

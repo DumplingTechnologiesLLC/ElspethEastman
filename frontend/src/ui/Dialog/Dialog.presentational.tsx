@@ -3,15 +3,17 @@ import {
   useEffect,
   useId,
   useRef,
+  type ComponentProps,
   type MouseEvent,
   type ReactNode,
 } from 'react';
 import closeIcon from '../../assets/design/close.svg';
-import { IconButton } from '../Controls/Controls.presentational';
+import { Button, IconButton } from '../Controls/Controls.presentational';
 import { tokens } from '../tokens.stylex';
 
 const css = stylex.create({
   dialog: {
+    boxSizing: 'border-box',
     width: 'calc(100% - 32px)',
     maxWidth: 568,
     maxHeight: 'calc(100dvh - 40px)',
@@ -71,13 +73,26 @@ function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
   );
 }
 
+// WebKit can skip buttons in the native Tab order unless explicitly included.
+// Keep the actions reachable so Tab reaches the dialog boundary in both directions.
+export function DialogButton(props: ComponentProps<typeof Button>) {
+  return <Button tabIndex={0} {...props} />;
+}
+
 export interface DialogProps {
   readonly title: string;
   readonly context: string;
   readonly onClose: () => void;
+  readonly dismissible?: boolean;
   readonly children: ReactNode;
 }
-export function Dialog({ title, context, onClose, children }: DialogProps) {
+export function Dialog({
+  title,
+  context,
+  onClose,
+  dismissible = true,
+  children,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const startedOutside = useRef(false);
   const id = useId();
@@ -98,12 +113,32 @@ export function Dialog({ title, context, onClose, children }: DialogProps) {
       ref={ref}
       aria-labelledby={id}
       {...stylex.props(css.dialog)}
-      onCancel={(event) => {
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
+          ':is(button, a[href], input:not([type="hidden"]), select, textarea, [tabindex]):not(:disabled, [tabindex="-1"])',
+        );
+        const controls = Array.from(nodes);
+        const index = controls.findIndex(
+          (node) => node === document.activeElement,
+        );
+        // Leave intermediate Tab stops (including native date/time segments)
+        // to the browser. Wrap at the boundary or recover a lost focus target.
+        const boundary = event.shiftKey ? 0 : controls.length - 1;
+        if (index >= 0 && index !== boundary) return;
         event.preventDefault();
-        onClose();
+        const next = event.shiftKey ? controls.at(-1) : controls[0];
+        (next ?? event.currentTarget).focus();
+      }}
+      onCancel={(event) => {
+        // Cancelling a nested file picker also bubbles a cancel event.
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (dismissible) onClose();
       }}
       onPointerDown={(event) => {
-        startedOutside.current = event.button === 0 && onBackdrop(event);
+        startedOutside.current =
+          dismissible && event.button === 0 && onBackdrop(event);
       }}
       onPointerCancel={() => {
         startedOutside.current = false;
@@ -112,7 +147,7 @@ export function Dialog({ title, context, onClose, children }: DialogProps) {
         // A drag across the dialog boundary also generates a click on the dialog.
         const dismiss = startedOutside.current && onBackdrop(event);
         startedOutside.current = false;
-        if (dismiss) onClose();
+        if (dismissible && dismiss) onClose();
       }}
     >
       <div {...stylex.props(css.body)}>
@@ -123,7 +158,12 @@ export function Dialog({ title, context, onClose, children }: DialogProps) {
               {title}
             </h2>
           </div>
-          <IconButton aria-label="Close editor" onClick={onClose}>
+          <IconButton
+            aria-label="Close editor"
+            tabIndex={0}
+            disabled={!dismissible}
+            onClick={onClose}
+          >
             <img src={closeIcon} alt="" />
           </IconButton>
         </header>

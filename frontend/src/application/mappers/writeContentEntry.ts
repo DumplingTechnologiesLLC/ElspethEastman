@@ -17,7 +17,6 @@ export function writeContentEntry(
   input: Partial<Omit<ContentEntryInput, 'pageId'>>,
 ): Partial<Omit<ContentEntryInputDTO, 'page_id'>> {
   return {
-    ...field('revision', input.expectedRevision),
     ...field('title', input.title),
     ...field('eyebrow', input.eyebrow),
     ...field('description', input.description),

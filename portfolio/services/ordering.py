@@ -5,6 +5,7 @@ from portfolio.models import Appearance, BioChapter, ContentEntry, Eyebrow, Musi
 from portfolio.services.content_entries import ENTRY_PAGE_KINDS
 from portfolio.serializers.copy_input import COPY_SECTIONS
 from portfolio.services.ownership import locked_page
+from portfolio.services.preconditions import require_current
 
 
 COLLECTION_MODELS = {"copy": PageCopy, "eyebrows": Eyebrow, "trivia": TriviaItem, "content_entries": ContentEntry, "releases": MusicRelease,
@@ -43,8 +44,7 @@ def reorder_collection(data):
             raise ValidationError({"ordered_ids": "Include every member exactly once."})
         # Use the same stable ordering as the page aggregate while holding its write lock.
         members = {row.public_id: row for row in queryset.order_by("sort_order", "id")}
-        if expected != list(members):
-            raise OrderConflict()
+        require_current(expected, list(members), conflict=OrderConflict)
         ordered = [members[pk] for pk in ids]
         for position, row in enumerate(ordered):
             row.sort_order = position

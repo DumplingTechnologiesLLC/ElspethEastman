@@ -14,9 +14,31 @@ it('opens a native modal, delegates dismissals, locks scrolling, and restores th
     </Dialog>,
   );
   const dialog = screen.getByRole('dialog');
+  const first = screen.getByRole('button', { name: 'Close editor' });
+  const last = screen.getByLabelText('Title');
+  fireEvent.keyDown(first, { key: 'Enter' });
+  fireEvent.keyDown(dialog, { key: 'Tab' });
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(last);
+  expect(fireEvent.keyDown(last, { key: 'Tab', shiftKey: true })).toBe(true);
+  expect(document.activeElement).toBe(last);
+  first.focus();
+  expect(fireEvent.keyDown(first, { key: 'Tab' })).toBe(true);
+  expect(document.activeElement).toBe(first);
+  last.focus();
+  fireEvent.keyDown(last, { key: 'Tab' });
+  expect(document.activeElement).toBe(first);
+  opener.focus();
+  fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(last);
   expect(dialog).toHaveAttribute('open');
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent.click(screen.getByLabelText('Title'));
+  fireEvent(
+    screen.getByLabelText('Title'),
+    new Event('cancel', { bubbles: true }),
+  );
   expect(close).not.toHaveBeenCalled();
   fireEvent.pointerDown(dialog, { button: 0 });
   fireEvent.click(dialog);
@@ -44,6 +66,24 @@ it('contains focus restoration when the opener was removed or was not an HTML el
   fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
   second.unmount();
   svg.remove();
+});
+
+it('keeps Tab inside a pending dialog with no enabled controls', () => {
+  render(
+    <Dialog
+      title="Publishing"
+      context="Portfolio"
+      dismissible={false}
+      onClose={vi.fn()}
+    >
+      <button disabled>Publishing…</button>
+    </Dialog>,
+  );
+  const dialog = screen.getByRole('dialog');
+  const focus = vi.spyOn(dialog, 'focus');
+  expect(fireEvent.keyDown(dialog, { key: 'Tab' })).toBe(false);
+  expect(focus).toHaveBeenCalledOnce();
+  expect(dialog).toHaveAttribute('open');
 });
 
 it('only dismisses after a primary click that starts and ends on the backdrop', () => {
