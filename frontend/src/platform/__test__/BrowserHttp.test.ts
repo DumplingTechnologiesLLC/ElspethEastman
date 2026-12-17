@@ -50,6 +50,18 @@ it('uses public GET requests and normalizes failed responses', async () => {
     // oxlint-disable-next-line no-await-in-loop -- Consume the queued responses in order.
     expect(await service.request('/api')).toEqual({ status: null, data: null });
 });
+it('omits authorization when a protected request has no stored token', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  const http = new BrowserHttp(
+    fetcher,
+    () => 'csrftoken=csrf',
+    fixturePorts().tokens,
+  );
+  await http.request('/api/v2/session/', 'POST', undefined, true);
+  expect(fetcher.mock.calls[0]![1]?.headers).not.toHaveProperty(
+    'Authorization',
+  );
+});
 it('sends csrf, credentials and token only when requested', async () => {
   const ports = fixturePorts();
   ports.tokens.write('abc');
@@ -288,4 +300,29 @@ it('preserves status-mode GET success and legacy transport failure behavior', as
   expect(
     await http.request('/status', 'GET', undefined, false, 'status'),
   ).toEqual({ status: null, data: null });
+});
+
+it('sends the operation key on multipart POST and a quoted snapshot on bodyless DELETE', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  const http = new BrowserHttp(
+    fetcher,
+    () => 'csrftoken=token',
+    fixturePorts().tokens,
+  );
+  const body = new FormData();
+  await http.request('/upload/', 'POST', body, true, 'content', {
+    idempotencyKey: 'attempt',
+  });
+  const upload = fetcher.mock.lastCall![1]!;
+  expect(upload.headers).toMatchObject({ 'Idempotency-Key': 'attempt' });
+  expect(upload.headers).not.toHaveProperty('Content-Type');
+  expect(upload.body).toBe(body);
+  await http.request('/item/', 'DELETE', undefined, true, 'content', {
+    expectedRevision: 'original',
+  });
+  const deletion = fetcher.mock.lastCall![1]!;
+  expect(deletion.headers).toMatchObject({ 'If-Match': '"original"' });
+  expect(deletion.body).toBeUndefined();
 });
