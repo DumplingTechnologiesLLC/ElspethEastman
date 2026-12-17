@@ -224,26 +224,98 @@ it('selects and closes loaded detail locations while ignoring non-selectable rou
   expect(session.navigate).toHaveBeenCalledWith('/bio');
 });
 
-it('keeps the originating credential revision when a forbidden registry read is shared', async () => {
-  const { site, repository, session, alerts } = fixture('/cms/press', true);
-  session.revision.mockReturnValue(4);
-  let release!: () => void;
-  repository.site.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        release = () =>
-          resolve({
-            ok: false,
-            error: { status: 403, detail: 'Expired', fields: {} },
-          });
-      }),
+it.each([false, true])(
+  'allows a forbidden public registry read to retry without expiring the session (authenticated %s)',
+  async (authenticated) => {
+    const { site, repository, session, alerts } = fixture(
+      '/press',
+      authenticated,
+    );
+    const error = { status: 403, detail: 'Forbidden', fields: {} };
+    repository.site.mockResolvedValueOnce({ ok: false, error });
+    await Promise.all([site.load(), site.load()]);
+    expect(repository.site).toHaveBeenCalledOnce();
+    expect(session.expire).not.toHaveBeenCalled();
+    expect(site.getSnapshot()).toMatchObject({
+      status: 'error',
+      error,
+      authenticated,
+      path: '/press',
+    });
+    expect(alerts.show).toHaveBeenCalledOnce();
+    await site.load();
+    expect(site.getSnapshot()).toMatchObject({
+      status: 'ready',
+      error: null,
+      authenticated,
+    });
+  },
+);
+
+const reassigned = { ...pages[3]!, slug: 'voiceover' };
+const moved = { ...pages[1]!, slug: 'characters' };
+const refreshed = [pages[0]!, moved, pages[2]!, reassigned];
+
+it('refreshes a reused slug without routing the editor to its previous owner', async () => {
+  const suffix = '?entry=00000000-0000-4000-8000-00000000000c#coverage';
+  const { site, repository, session } = fixture('/cms/press' + suffix, true);
+  await site.load();
+  repository.site.mockResolvedValueOnce({ ok: true, value: refreshed });
+  site.updatePage(reassigned);
+  expect(site.getSnapshot()).toMatchObject({
+    status: 'loading',
+    pages: [],
+    route: { page: pages[3] },
+  });
+  await tick();
+  expect(site.getSnapshot()).toMatchObject({
+    status: 'ready',
+    pages: refreshed,
+    route: {
+      page: reassigned,
+      selectedId: '00000000-0000-4000-8000-00000000000c',
+    },
+  });
+  expect(session.replace).toHaveBeenCalledExactlyOnceWith(
+    '/cms/voiceover' + suffix,
   );
-  const first = site.load();
-  session.revision.mockReturnValue(5);
-  const second = site.load();
-  release();
-  await Promise.all([first, second]);
-  expect(repository.site).toHaveBeenCalledOnce();
-  expect(session.expire).toHaveBeenCalledWith('/cms/press', 4);
-  expect(alerts.show).not.toHaveBeenCalled();
+  expect(repository.site).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the displaced page selected by identity when a registry refresh needs a retry', async () => {
+  const { site, repository, session } = fixture('/cms/voiceover', true);
+  await site.load();
+  repository.site
+    .mockResolvedValueOnce({
+      ok: false,
+      error: { status: 503, detail: 'Offline', fields: {} },
+    })
+    .mockResolvedValueOnce({ ok: true, value: refreshed });
+  site.updatePage(reassigned);
+  await tick();
+  expect(site.getSnapshot()).toMatchObject({ status: 'error', pages: [] });
+  await site.load();
+  expect(site.getSnapshot()).toMatchObject({
+    status: 'ready',
+    route: { page: moved },
+  });
+  expect(session.replace).toHaveBeenCalledExactlyOnceWith('/cms/characters');
+});
+
+it('respects navigation while resolving a slug conflict', async () => {
+  const { site, repository, session } = fixture('/cms/press', true);
+  const stop = site.start();
+  await tick();
+  repository.site.mockResolvedValueOnce({ ok: true, value: refreshed });
+  site.updatePage(reassigned);
+  session.publish({ ...session.getSnapshot(), path: '/cms/music' });
+  await tick();
+  expect(site.getSnapshot()).toMatchObject({
+    status: 'ready',
+    path: '/cms/music',
+    route: { page: pages[2] },
+  });
+  expect(repository.site).toHaveBeenCalledTimes(2);
+  expect(session.replace).not.toHaveBeenCalled();
+  stop();
 });

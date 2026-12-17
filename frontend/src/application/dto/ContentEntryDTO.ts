@@ -11,6 +11,7 @@ export interface EntryMetadataDTO {
   sort_order: number;
 }
 export interface ContentEntryDTO extends OrderedPageRecordDTO {
+  revision: string;
   title: string;
   eyebrow: string;
   description: string;
@@ -25,6 +26,7 @@ export interface FeaturedItemDTO extends PageScopeDTO {
   item_id: string | null;
 }
 export interface FeaturedItemInputDTO extends FeaturedItemDTO {
+  target_revision: string | null;
   expected_item_id: string | null;
 }
 export interface EntryMetadataInputDTO {
@@ -33,6 +35,7 @@ export interface EntryMetadataInputDTO {
   value: string;
 }
 export interface ContentEntryInputDTO extends PageScopeDTO {
+  revision?: string;
   title: string;
   eyebrow: string;
   description: string;

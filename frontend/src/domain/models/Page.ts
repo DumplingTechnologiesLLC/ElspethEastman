@@ -26,6 +26,7 @@ export interface KeyedPageScope extends PageScope {
   readonly key: string;
 }
 export interface OrderedPageRecord extends PageScope {
+  readonly revision?: string;
   readonly id: string;
   readonly sortOrder: number;
 }
@@ -34,6 +35,7 @@ export interface PageMetadataInput {
   readonly title?: string;
   readonly slug?: string;
   readonly primaryAction?: LinkInput | null;
+  readonly expectedPrimaryAction?: LinkInput | null;
 }
 
 export const NAVIGATION_KINDS = [

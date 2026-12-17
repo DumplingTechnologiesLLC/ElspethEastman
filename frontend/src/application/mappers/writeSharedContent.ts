@@ -35,6 +35,12 @@ export function writeMetadata(input: PageMetadataInput): PageMetadataInputDTO {
     ...pageField('title', input.title),
     ...pageField('slug', input.slug),
     ...pageField(
+      'expected_primary_action',
+      mapDefined(input.expectedPrimaryAction, (action) =>
+        mapNullable(action, writeLink),
+      ),
+    ),
+    ...pageField(
       'primary_action',
       mapDefined(input.primaryAction, (action) =>
         mapNullable(action, writeLink),
@@ -51,11 +57,13 @@ export function writeCopy(input: CopyInput): CopyInputDTO {
     value: input.value,
   };
 }
-const copyField = suppliedField<Pick<CopyChangesDTO, 'kind' | 'value'>>();
+const copyField =
+  suppliedField<Pick<CopyChangesDTO, 'kind' | 'value' | 'revision'>>();
 export function writeCopyChanges(input: CopyChanges): CopyChangesDTO {
   return {
     page_id: input.pageId,
     key: input.key,
+    ...copyField('revision', input.expectedRevision),
     ...copyField('kind', input.kind),
     ...copyField('value', input.value),
   };
@@ -64,6 +72,7 @@ export function writePageImage(input: PageImageInput): PageImageInputDTO {
   return {
     page_id: input.pageId,
     key: input.key,
+    revision: input.expectedRevision,
     image: writeImage(input.image),
   };
 }
@@ -71,13 +80,17 @@ const eyebrowField = suppliedField<Omit<EyebrowInputDTO, 'page_id'>>();
 export function writeEyebrow(
   input: Partial<Omit<EyebrowInput, 'pageId'>>,
 ): Partial<Omit<EyebrowInputDTO, 'page_id'>> {
-  return eyebrowField('label', input.label);
+  return {
+    ...eyebrowField('revision', input.expectedRevision),
+    ...eyebrowField('label', input.label),
+  };
 }
 const triviaField = suppliedField<Omit<TriviaInputDTO, 'page_id'>>();
 export function writeTrivia(
   input: Partial<Omit<TriviaInput, 'pageId'>>,
 ): Partial<Omit<TriviaInputDTO, 'page_id'>> {
   return {
+    ...triviaField('revision', input.expectedRevision),
     ...triviaField('label', input.label),
     ...triviaField('value', input.value),
   };
@@ -86,6 +99,7 @@ export function writeFeature(input: FeaturedItemInput): FeaturedItemInputDTO {
   return {
     page_id: input.pageId,
     item_id: input.itemId,
+    target_revision: input.targetRevision,
     expected_item_id: input.expectedItemId,
   };
 }

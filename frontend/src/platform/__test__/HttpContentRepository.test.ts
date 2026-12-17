@@ -17,6 +17,7 @@ import {
   aHomeDTO,
   aMediaAssetDTO,
   aMusicFeatureDTO,
+  aReleaseDTO,
   aPageDTO,
   anEntryDTO,
 } from '../../../../test/contentFixtures';
@@ -224,6 +225,7 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
   await repository.image({
     pageId: '00000000-0000-4000-8000-000000000001',
     key: 'hero',
+    expectedRevision: 'hero-revision',
     image,
   });
   expect(request).toHaveBeenLastCalledWith(
@@ -232,11 +234,56 @@ it('uses stable keyed copy/image addresses and encodes delete queries', async ()
     {
       page_id: '00000000-0000-4000-8000-000000000001',
       key: 'hero',
+      revision: 'hero-revision',
       image: imageDTO,
     },
     true,
     'content',
   );
+});
+
+it('sends the original entry revision and returns conflicts without retrying', async () => {
+  const { request, repository } = fixture();
+  const { id, revision } = anEntryDTO();
+  const detail = 'This entry changed since you opened it.';
+  request.mockResolvedValueOnce({ status: 409, data: { detail } });
+  const result = await repository.entries.update(id, {
+    expectedRevision: revision,
+    title: 'My edit',
+  });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    `/api/v2/content/entries/${id}/`,
+    'PATCH',
+    { revision, title: 'My edit' },
+    true,
+    'content',
+  );
+  expect(result).toEqual({
+    ok: false,
+    error: { status: 409, detail, fields: {} },
+  });
+});
+
+it('sends the release revision once and surfaces a conflicting edit', async () => {
+  const { request, repository } = fixture();
+  const { id, revision } = aReleaseDTO();
+  const detail = 'This item changed since you opened it.';
+  request.mockResolvedValueOnce({ status: 409, data: { detail } });
+  const result = await repository.releases.update(id, {
+    expectedRevision: revision,
+    description: 'My description',
+  });
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    `/api/v2/music/releases/${id}/`,
+    'PATCH',
+    { revision, description: 'My description' },
+    true,
+    'content',
+  );
+  expect(result).toEqual({
+    ok: false,
+    error: { status: 409, detail, fields: {} },
+  });
 });
 
 it('retains explicit null values in entry and current-work updates', async () => {
@@ -283,6 +330,7 @@ it('uses the complete practice input and canonical reorder and feature responses
   request.mockResolvedValueOnce({ status: 200, data: aMusicFeatureDTO() });
   await repository.practice({
     pageId: '00000000-0000-4000-8000-000000000003',
+    expectedRevision: 'original-practice-revision',
     eyebrow: 'Practice',
     title: 'Cello',
     description: 'Notes',
@@ -295,6 +343,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     'PATCH',
     {
       page_id: '00000000-0000-4000-8000-000000000003',
+      revision: 'original-practice-revision',
       eyebrow: 'Practice',
       title: 'Cello',
       description: 'Notes',
@@ -370,6 +419,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     await repository.feature({
       pageId: '00000000-0000-4000-8000-000000000002',
       itemId: null,
+      targetRevision: null,
       expectedItemId: '00000000-0000-4000-8000-000000000028',
     }),
   ).toEqual({
@@ -382,6 +432,7 @@ it('uses the complete practice input and canonical reorder and feature responses
     {
       page_id: '00000000-0000-4000-8000-000000000002',
       item_id: null,
+      target_revision: null,
       expected_item_id: '00000000-0000-4000-8000-000000000028',
     },
     true,
@@ -469,4 +520,52 @@ it('normalizes rejected transport and unreadable success bodies without losing a
     ok: false,
     error: { status: 403, detail: 'Forbidden', fields: {} },
   });
+});
+
+it('keeps revision conditions and creation keys out of content payloads', async () => {
+  const { request, repository } = fixture();
+  const pageId = aHomeDTO().page.id;
+  const idempotencyKey = '00000000-0000-4000-8000-000000000080';
+  const expectedRevision = 'draft-revision';
+  request.mockResolvedValue({ status: 409, data: null });
+  await repository.eyebrows.create({
+    pageId,
+    label: 'Voice actor',
+    idempotencyKey,
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/',
+    'POST',
+    { page_id: pageId, label: 'Voice actor' },
+    true,
+    'content',
+    { idempotencyKey },
+  );
+  await repository.copy.create({
+    pageId,
+    key: 'intro',
+    section: 'intro',
+    kind: CopyKind.Body,
+    value: 'Text',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.upload({
+    file: new File(['image'], 'art.png'),
+    credit: '',
+    sourceUrl: '',
+    idempotencyKey,
+  });
+  expect(request.mock.lastCall![5]).toEqual({ idempotencyKey });
+  await repository.eyebrows.remove('row', expectedRevision);
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/v2/pages/eyebrows/row/',
+    'DELETE',
+    undefined,
+    true,
+    'content',
+    { expectedRevision },
+  );
+  await repository.copy.remove({ pageId, key: 'intro' }, expectedRevision);
+  expect(request.mock.lastCall![5]).toEqual({ expectedRevision });
 });

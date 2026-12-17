@@ -53,6 +53,23 @@ export function imageFields(image: ImageUse | null): readonly EditorField[] {
     field(Key.SourceUrl, 'New image source URL', '', 'url', false),
   ];
 }
+// If a replacement fails validation, keep the saved image and its own description.
+// A previously selected local file must never be sent in place of the rejected one.
+export function discardSelection(draft: ContentDraft): ContentDraft {
+  const image = draft.image;
+  if (!image?.pending) return draft;
+  const { previousAlt, previousCaption } = image.pending;
+  return {
+    ...draft,
+    image: { required: image.required, asset: image.asset },
+    fields: draft.fields.map((item) => {
+      if (item.key === Key.AltText) return { ...item, value: previousAlt };
+      if (item.key === Key.Caption) return { ...item, value: previousCaption };
+      return item;
+    }),
+  };
+}
+
 export function imageInput(draft: ContentDraft): ImageUseInput | null {
   return draft.image?.asset
     ? {
@@ -72,7 +89,12 @@ export function emptyDraft(
   fields: readonly EditorField[],
   canDelete = false,
 ): ContentDraft {
-  return { title, fields, image: null, rows: null, canDelete };
+  // Keep the persisted identity even if the draft is renamed before deletion.
+  const deleteLabel =
+    fields.find((item) =>
+      [Key.Title, Key.Heading, Key.Label, Key.Value].includes(item.key),
+    )?.value || title;
+  return { title, fields, image: null, rows: null, canDelete, deleteLabel };
 }
 function httpUrl(input: string): boolean {
   try {
@@ -82,13 +104,26 @@ function httpUrl(input: string): boolean {
     return false;
   }
 }
-export function validateDraft(draft: ContentDraft): ContentFailure | null {
+export function validateDraft(
+  draft: ContentDraft,
+  attributionLocked = false,
+): ContentFailure | null {
   const errors = new Map<string, readonly string[]>();
   for (const item of draft.fields) {
     if (item.required && item.value.trim() === '')
       errors.set(item.key, ['This field is required.']);
     else if (item.value !== '' && item.kind === 'url' && !httpUrl(item.value))
       errors.set(item.key, ['Enter an HTTP or HTTPS URL.']);
+    else if (
+      draft.image !== null &&
+      !draft.image.pending &&
+      !attributionLocked &&
+      (item.key === Key.Credit || item.key === Key.SourceUrl) &&
+      item.value.trim() !== ''
+    )
+      errors.set(item.key, [
+        'Upload an image to save its credit and source, or clear both fields before publishing.',
+      ]);
     else if (item.kind === 'select' && !item.options.includes(item.value))
       errors.set(item.key, ['Choose one of the available options.']);
     else if (
@@ -105,9 +140,17 @@ export function validateDraft(draft: ContentDraft): ContentFailure | null {
       'Provide both an action label and URL, or clear both.',
     ]);
   if (draft.image !== null) {
-    if (draft.image.required && draft.image.asset === null)
+    const selected =
+      draft.image.asset !== null || draft.image.pending !== undefined;
+    if (draft.image.required && !selected)
       errors.set('image', ['Choose an image.']);
-    if (draft.image.asset !== null && value(draft, Key.AltText).trim() === '')
+    if (
+      !selected &&
+      !draft.image.required &&
+      (value(draft, Key.AltText) !== '' || value(draft, Key.Caption) !== '')
+    )
+      errors.set('image', ['Choose an image to save its description.']);
+    if (selected && value(draft, Key.AltText).trim() === '')
       errors.set(Key.AltText, [
         'Describe this image for visitors who cannot see it.',
       ]);
