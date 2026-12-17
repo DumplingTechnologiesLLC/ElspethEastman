@@ -4,6 +4,28 @@ import type { PageRoute } from '../../domain/models/PageRoute';
 
 const origin = 'https://portfolio.invalid';
 
+// Match Django's slug alphabet. Encoded separators must stay inside their segment.
+function decodeSlug(segment: string): string {
+  try {
+    const decoded = decodeURIComponent(segment);
+    return /^[\w-]+$/.test(decoded) ? decoded : segment;
+  } catch {
+    return segment;
+  }
+}
+
+function parsePathname(raw: string) {
+  const pathname = raw.split('/').map(decodeSlug).join('/');
+  return {
+    pathname,
+    editor: pathname === '/cms' || pathname.startsWith('/cms/'),
+  };
+}
+
+export function isCmsPathname(pathname: string): boolean {
+  return parsePathname(pathname).editor;
+}
+
 export function pageHref(page: Page, editor: boolean): string {
   const suffix = page.slug === '' ? '' : `/${page.slug}`;
   return editor ? `/cms${suffix}` : suffix || '/';
@@ -31,9 +53,8 @@ export function resolvePageRoute(
   pages: readonly Page[],
 ): PageRoute {
   const url = new URL(path, origin);
-  const pathname = url.pathname.replace(/\/$/, '');
+  const { pathname, editor } = parsePathname(url.pathname.replace(/\/$/, ''));
   if (pathname === '/login') return { type: 'login' };
-  const editor = pathname === '/cms' || pathname.startsWith('/cms/');
   const slug = (editor ? pathname.slice(4) : pathname).replace(/^\//, '');
   const page = pages.find((candidate) => candidate.slug === slug);
   if (!page) return { type: 'missing', editor };
