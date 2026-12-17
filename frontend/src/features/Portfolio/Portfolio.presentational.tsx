@@ -1,3 +1,4 @@
+import { SessionCheck } from '../../ui/SessionCheck/SessionCheck.presentational';
 import * as stylex from '@stylexjs/stylex';
 import {
   useEffect,
@@ -14,6 +15,8 @@ import type { usePortfolioState } from './usePortfolioState';
 
 const css = stylex.create({
   root: {
+    WebkitFontSmoothing: 'antialiased',
+    MozOsxFontSmoothing: 'grayscale',
     minHeight: '100dvh',
     display: 'flex',
     flexDirection: 'column',
@@ -102,6 +105,8 @@ const css = stylex.create({
     outline: 'none',
   },
   footer: {
+    boxSizing: 'border-box',
+    minHeight: { default: 43, '@media (max-width: 760px)': 73 },
     display: 'flex',
     flexDirection: { default: 'row', '@media (max-width: 760px)': 'column' },
     justifyContent: 'space-between',
@@ -146,6 +151,22 @@ const css = stylex.create({
     letterSpacing: '.1em',
     textTransform: 'uppercase',
   },
+  recovery: {
+    padding: '12px 20px',
+    color: tokens.accent,
+    fontSize: 14,
+  },
+  recoveredText: {
+    display: 'block',
+    marginBlock: 12,
+    width: '100%',
+    maxWidth: 720,
+    boxSizing: 'border-box',
+    padding: 12,
+    backgroundColor: tokens.surface,
+    color: tokens.foreground,
+    fontFamily: tokens.sans,
+  },
   skip: {
     position: 'absolute',
     top: { default: -100, ':focus': 8 },
@@ -177,6 +198,9 @@ export function Portfolio({
   editor,
   authenticated,
   pageKind,
+  check,
+  recovered,
+  discardRecovery,
   title,
   homeHref,
   links,
@@ -277,6 +301,7 @@ export function Portfolio({
       </header>
       {authenticated && (
         <div {...stylex.props(css.cms)}>
+          <SessionCheck {...check} />
           <span>{editor ? 'Content editor' : 'Editor signed in'}</span>
           <a
             href={toggleHref}
@@ -289,6 +314,25 @@ export function Portfolio({
             Log out
           </Button>
         </div>
+      )}
+      {recovered !== null && (
+        <details {...stylex.props(css.recovery)}>
+          <summary>Recover draft text from this tab</summary>
+          <p>
+            Review and copy any changes you still need before editing again.
+            Starting a new draft replaces this copy. Reselect any image files.
+          </p>
+          <textarea
+            {...stylex.props(css.recoveredText)}
+            aria-label="Recovered draft text"
+            readOnly
+            rows={8}
+            value={recovered}
+          />
+          <Button variant="secondary" onClick={discardRecovery}>
+            Discard recovered text
+          </Button>
+        </details>
       )}
       <main id="content" tabIndex={-1} {...stylex.props(css.main)}>
         {screen === 'page' && pageKind !== null ? (
