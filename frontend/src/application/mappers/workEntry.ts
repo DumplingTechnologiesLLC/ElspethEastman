@@ -55,8 +55,8 @@ export function workEntry(
                 ? null
                 : {
                     label: entry.isFeatured ? 'Remove feature' : 'Feature',
-                    apply: () => {
-                      void page.feature(entry.isFeatured ? null : entry.id);
+                    apply: async () => {
+                      await page.feature(entry.isFeatured ? null : entry.id);
                     },
                   },
           },

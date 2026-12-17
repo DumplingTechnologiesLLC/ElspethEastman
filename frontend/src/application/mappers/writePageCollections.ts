@@ -14,7 +14,6 @@ export function writeClip(
   input: Partial<Omit<StreamClipInput, 'pageId'>>,
 ): Partial<Omit<StreamClipInputDTO, 'page_id'>> {
   return {
-    ...clipField('revision', input.expectedRevision),
     ...clipField('eyebrow', input.eyebrow),
     ...clipField('title', input.title),
     ...clipField('category', input.category),
@@ -26,7 +25,6 @@ export function writeAppearance(
   input: Partial<Omit<AppearanceInput, 'pageId'>>,
 ): Partial<Omit<AppearanceInputDTO, 'page_id'>> {
   return {
-    ...appearanceField('revision', input.expectedRevision),
     ...appearanceField('year', input.year),
     ...appearanceField('title', input.title),
     ...appearanceField('format', input.format),
@@ -38,7 +36,6 @@ export function writeChapter(
   input: Partial<Omit<BioChapterInput, 'pageId'>>,
 ): Partial<Omit<BioChapterInputDTO, 'page_id'>> {
   return {
-    ...chapterField('revision', input.expectedRevision),
     ...chapterField('eyebrow', input.eyebrow),
     ...chapterField('heading', input.heading),
     ...chapterField('body', input.body),
@@ -49,7 +46,6 @@ export function writeCurrentItem(
   input: Partial<Omit<CurrentItemInput, 'pageId'>>,
 ): Partial<Omit<CurrentItemInputDTO, 'page_id'>> {
   return {
-    ...currentField('revision', input.expectedRevision),
     ...currentField('eyebrow', input.eyebrow),
     ...currentField('title', input.title),
     ...currentField('description', input.description),

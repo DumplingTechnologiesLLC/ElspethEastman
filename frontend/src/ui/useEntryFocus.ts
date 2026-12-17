@@ -5,7 +5,7 @@ export function useEntryFocus(selectedId: string | null) {
   const list = useRef<HTMLDivElement>(null),
     detail = useRef<HTMLDivElement>(null),
     pending = useRef<string | undefined>(undefined),
-    selection = useRef<{ opener?: string } | null>(null);
+    selection = useRef<{ id?: string; opener?: string } | null>(null);
 
   useEffect(() => {
     if (selectedId !== null) {
@@ -30,14 +30,18 @@ export function useEntryFocus(selectedId: string | null) {
           region.scrollIntoView({ block: 'start' });
       }
     } else if (selection.current !== null) {
-      const { opener } = selection.current;
+      const { id, opener } = selection.current;
       selection.current = null;
       const restoreFocus = () => {
-        const replacement = Array.from(
+        const buttons = Array.from(
           list.current?.querySelectorAll<HTMLButtonElement>(
             '[data-entry-focus]',
           ) ?? [],
-        ).find((button) => button.dataset.entryFocus === opener);
+        );
+        // Demotion can remove the opener while its record survives in the grid.
+        const replacement =
+          buttons.find((button) => button.dataset.entryFocus === opener) ??
+          buttons.find((button) => button.dataset.entryId === id);
         (replacement ?? list.current)?.focus();
       };
       const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');

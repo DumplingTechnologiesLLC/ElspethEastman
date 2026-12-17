@@ -365,3 +365,48 @@ it('bounds CSRF bootstrap, ordinary CMS writes and uploads with fresh signals', 
     timeout.mockRestore();
   }
 });
+
+it('loads public content without access to cookies', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  const service = new BrowserHttp(
+    fetcher,
+    () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
+    fixturePorts().tokens,
+  );
+  expect(
+    await service.request('/api/v2/site/', 'GET', undefined, false, 'content'),
+  ).toEqual({ status: 200, data: {} });
+});
+
+it.each([
+  '/api/v2/session/login/',
+  '/api/v2/session/logout/',
+  '/api/v2/contact/',
+])('bounds a stalled form submission to %s', async (path) => {
+  const controller = new AbortController();
+  controller.abort();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(controller.signal);
+  try {
+    const fetcher = vi.fn<typeof fetch>(async (_, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response('{}');
+    });
+    const service = new BrowserHttp(
+      fetcher,
+      () => 'csrftoken=csrf',
+      fixturePorts().tokens,
+    );
+    expect(await service.request(path, 'POST')).toEqual({
+      status: null,
+      data: null,
+    });
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(fetcher).toHaveBeenCalledOnce();
+  } finally {
+    timeout.mockRestore();
+  }
+});
