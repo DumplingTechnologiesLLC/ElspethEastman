@@ -5,6 +5,6 @@ import type { Unsubscribe } from './Unsubscribe';
 
 export interface PageController extends Readable<PageContentState> {
   readonly pageId: PageId;
-  start: () => Unsubscribe;
+  start: (editor?: boolean) => Unsubscribe;
   load: () => Promise<void>;
 }

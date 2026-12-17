@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from portfolio.models import Page, PageKind
+from portfolio.serializers.collection_revision import CollectionConflict
 from portfolio.serializers.input import LinkInputSerializer, StrictInputSerializer
 
 
@@ -12,6 +13,7 @@ class PageMetadataSerializer(StrictInputSerializer):
     title = serializers.CharField(max_length=200, required=False)
     slug = serializers.SlugField(max_length=100, allow_blank=True, required=False)
     primary_action = LinkInputSerializer(allow_null=True, required=False)
+    expected_primary_action = LinkInputSerializer(allow_null=True, required=False, write_only=True)
 
     def validate(self, data):
         page = self.context["page"]
@@ -25,6 +27,18 @@ class PageMetadataSerializer(StrictInputSerializer):
                 raise serializers.ValidationError({"slug": "This path already belongs to another page."})
         if data.get("primary_action") is not None and page.kind not in EXTERNAL_ACTION_PAGES:
             raise serializers.ValidationError({"primary_action": "This page uses a code-defined action."})
+        # Compare the original label and URL as one value under the registry lock.
+        # Title and slug edits remain independent of the action.
+        if "primary_action" in data:
+            if "expected_primary_action" not in data:
+                raise serializers.ValidationError({"expected_primary_action": "Supply the action you edited."})
+            current = None if page.primary_action_url is None else {
+                "label": page.primary_action_label, "url": page.primary_action_url,
+            }
+            if data.pop("expected_primary_action") != current:
+                raise CollectionConflict()
+        elif "expected_primary_action" in data:
+            raise serializers.ValidationError({"primary_action": "Supply the replacement action."})
         return data
 
     def update(self, instance, validated_data):

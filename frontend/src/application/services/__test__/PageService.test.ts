@@ -59,6 +59,53 @@ it('loads one aggregate and reuses it across subscribers without refetching', as
   restart();
 });
 
+it('revalidates cached content on editor entry and shares the fresh result with public readers', async () => {
+  const { service, repository } = fixture();
+  const stopPublic = service.start();
+  await tick();
+  const latest = toPageContent(aHomeDTO({ images: [] }));
+  repository.page.mockResolvedValueOnce({ ok: true, value: latest });
+  const stopEditor = service.start(true);
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'loading',
+    content: null,
+  });
+  const stopSecond = service.start(true);
+  await tick();
+  expect(service.getSnapshot().content).toBe(latest);
+  stopSecond();
+  stopEditor();
+  stopPublic();
+  const back = service.start();
+  expect(service.getSnapshot().content).toBe(latest);
+  expect(repository.page).toHaveBeenCalledTimes(2);
+  back();
+});
+
+it('keeps stale fields out of a failed editor refresh, including on strict remount, until retry', async () => {
+  const { service, repository } = fixture();
+  await service.load();
+  repository.page.mockResolvedValueOnce({
+    ok: false,
+    error: { status: 503, detail: 'Unavailable', fields: {} },
+  });
+  const stop = service.start(true);
+  stop();
+  const leave = service.start(true);
+  await tick();
+  expect(repository.page).toHaveBeenCalledTimes(2);
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'error',
+    content: null,
+  });
+  await service.load();
+  expect(service.getSnapshot()).toMatchObject({
+    status: 'ready',
+    content: home,
+  });
+  leave();
+});
+
 it('shares an in-flight request across strict mount/cleanup/remount and ignores stale completion', async () => {
   const { service, repository } = fixture();
   let release!: () => void;
