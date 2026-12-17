@@ -1,5 +1,5 @@
 from portfolio.models import PageCopy
-from portfolio.serializers.collection_revision import CollectionRecordSerializer
+from portfolio.serializers.revisions import CollectionRecordSerializer
 
 
 class CopyBlockSerializer(CollectionRecordSerializer):

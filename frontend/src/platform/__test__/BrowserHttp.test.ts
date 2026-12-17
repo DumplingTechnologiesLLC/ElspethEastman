@@ -7,6 +7,32 @@ it('extracts and decodes an exact cookie key', () => {
   );
   expect(cookie('prefixcsrftoken=bad', 'csrftoken')).toBeNull();
 });
+it('bounds public content reads and creates a fresh abort signal for a manual retry', async () => {
+  const aborted = new AbortController();
+  aborted.abort();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValueOnce(aborted.signal);
+  try {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, init) => {
+        init?.signal?.throwIfAborted();
+        return Response.json({ pages: [] });
+      });
+    const http = new BrowserHttp(fetcher, () => '', fixturePorts().tokens);
+    const read = () =>
+      http.request('/api/v2/site/', 'GET', undefined, false, 'content');
+    expect(await read()).toEqual({ status: null, data: null });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(await read()).toEqual({ status: 200, data: { pages: [] } });
+    expect(timeout).toHaveBeenCalledTimes(2);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
 it('uses public GET requests and normalizes failed responses', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
@@ -225,6 +251,7 @@ it('lets the browser set the multipart boundary while retaining auth and CSRF he
   expect(fetcher).toHaveBeenCalledWith('/api/v2/media/assets/', {
     method: 'POST',
     cache: 'no-cache',
+    signal: expect.any(AbortSignal),
     credentials: 'same-origin',
     body,
     headers: { 'X-CSRFToken': 'csrf', Authorization: 'Token editor' },
@@ -299,4 +326,87 @@ it('sends the operation key on multipart POST and a quoted snapshot on bodyless 
   const deletion = fetcher.mock.lastCall![1]!;
   expect(deletion.headers).toMatchObject({ 'If-Match': '"original"' });
   expect(deletion.body).toBeUndefined();
+});
+
+it('bounds CSRF bootstrap, ordinary CMS writes and uploads with fresh signals', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  try {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, init) => {
+        init?.signal?.throwIfAborted();
+        return Response.json({});
+      });
+    const http = new BrowserHttp(fetcher, () => '', fixturePorts().tokens);
+    const stopped = new AbortController();
+    stopped.abort();
+    timeout.mockReturnValueOnce(stopped.signal);
+    const patch = () =>
+      http.request('/api/v2/pages/copy/', 'PATCH', {}, true, 'content');
+    expect(await patch()).toEqual({ status: null, data: null });
+    expect(fetcher).toHaveBeenCalledOnce();
+    timeout
+      .mockReturnValueOnce(new AbortController().signal)
+      .mockReturnValueOnce(stopped.signal);
+    expect(await patch()).toEqual({ status: null, data: null });
+    expect((await patch()).status).toBe(200);
+    await http.request(
+      '/api/v2/media/assets/',
+      'POST',
+      new FormData(),
+      true,
+      'content',
+    );
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([
+      15000, 15000, 15000, 15000, 15000, 15000, 60000,
+    ]);
+    expect(fetcher.mock.calls[4]![1]!.signal).not.toBe(stopped.signal);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+it('loads public content without access to cookies', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+  const service = new BrowserHttp(
+    fetcher,
+    () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
+    fixturePorts().tokens,
+  );
+  expect(
+    await service.request('/api/v2/site/', 'GET', undefined, false, 'content'),
+  ).toEqual({ status: 200, data: {} });
+});
+
+it.each([
+  '/api/v2/session/login/',
+  '/api/v2/session/logout/',
+  '/api/v2/contact/',
+])('bounds a stalled form submission to %s', async (path) => {
+  const controller = new AbortController();
+  controller.abort();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(controller.signal);
+  try {
+    const fetcher = vi.fn<typeof fetch>(async (_, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response('{}');
+    });
+    const service = new BrowserHttp(
+      fetcher,
+      () => 'csrftoken=csrf',
+      fixturePorts().tokens,
+    );
+    expect(await service.request(path, 'POST')).toEqual({
+      status: null,
+      data: null,
+    });
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(fetcher).toHaveBeenCalledOnce();
+  } finally {
+    timeout.mockRestore();
+  }
 });

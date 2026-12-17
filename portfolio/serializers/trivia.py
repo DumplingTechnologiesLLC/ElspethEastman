@@ -1,5 +1,5 @@
 from portfolio.models import TriviaItem
-from portfolio.serializers.collection_revision import CollectionRecordSerializer
+from portfolio.serializers.revisions import CollectionRecordSerializer
 
 
 class TriviaSerializer(CollectionRecordSerializer):
