@@ -1,10 +1,8 @@
-import hashlib
-import json
-
 from rest_framework import serializers
 
 from portfolio.models import ContentEntry, ContentEntryMetadata
 from portfolio.serializers.page_image import ImageUseSerializer
+from portfolio.serializers.revisions import snapshot_revision
 
 
 class ContentEntryMetadataSerializer(serializers.ModelSerializer):
@@ -34,8 +32,7 @@ class ContentEntrySerializer(serializers.ModelSerializer):
         snapshot = {key: value for key, value in data.items() if key not in ("is_featured", "sort_order")}
         if image := data["image"]:
             snapshot["image"] = {**image, "asset": image["asset"]["id"]}
-        encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
-        data["revision"] = hashlib.sha256(encoded).hexdigest()
+        data["revision"] = snapshot_revision(snapshot)
         return data
 
     def get_image(self, entry):

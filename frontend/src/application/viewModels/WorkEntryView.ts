@@ -5,6 +5,7 @@ export interface WorkEntryView {
   readonly id: string;
   readonly title: string;
   readonly eyebrow: string;
+  readonly category?: string | null;
   readonly description: string;
   readonly image: Omit<ImageView, 'actions'> | null;
   readonly metadata: readonly {

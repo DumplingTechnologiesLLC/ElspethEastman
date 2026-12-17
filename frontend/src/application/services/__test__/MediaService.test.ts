@@ -119,3 +119,10 @@ it('discards a prepared upload if the session changed during fingerprinting', as
   expect(repository.upload).not.toHaveBeenCalled();
   expect(service.getSnapshot().uploading).toBe(false);
 });
+
+it('pauses uploads until the session can be verified', async () => {
+  const { session, repository, service } = fixture();
+  session.publish({ ...session.getSnapshot(), verification: 'unavailable' });
+  expect((await service.upload(input)).ok).toBe(false);
+  expect(repository.upload).not.toHaveBeenCalled();
+});

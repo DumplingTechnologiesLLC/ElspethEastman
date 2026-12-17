@@ -179,6 +179,12 @@ export function WorkDetail({
                 <dd {...stylex.props(css.value)}>{item.value}</dd>
               </dl>
             ))}
+            {entry.category != null && (
+              <dl {...stylex.props(css.fact)}>
+                <dt {...stylex.props(css.label)}>Category</dt>
+                <dd {...stylex.props(css.value)}>{entry.category}</dd>
+              </dl>
+            )}
             {entry.action !== null && (
               <ActionLink
                 href={entry.action.href}
