@@ -9,5 +9,4 @@ class FeaturedItemAPIView(ContentAPIView):
     def patch(self, request):
         serializer = FeatureInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        return Response(select_feature(data["page_id"], data["item_id"]))
+        return Response(select_feature(**serializer.validated_data))

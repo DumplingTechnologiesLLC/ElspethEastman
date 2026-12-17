@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { toContentFailure } from '../contentFailure';
 
 it('normalizes wire field paths and copies validated error messages', () => {
-  const messages = ['Required'];
+  const messages = ['', 'Required', ' \t'];
   const fields = Object.fromEntries([
     ['primary_action.label', messages],
     ['metadata.0.value', ['Required']],
@@ -32,6 +32,8 @@ it.each([
   [],
   42,
   {},
+  { detail: '' },
+  { detail: ' \t\n' },
   { detail: 42, fields: [] },
   { fields: null },
 ])('supplies a safe message for malformed upstream body %j', (body) => {
@@ -48,6 +50,9 @@ it('distinguishes a network failure from an HTTP response and accepts empty fiel
     detail: 'Could not connect. Please try again.',
     fields: {},
   });
+  expect(toContentFailure(null, { detail: '  ' }).detail).toBe(
+    'Could not connect. Please try again.',
+  );
   expect(toContentFailure(400, { fields: { title: [] } }).fields).toEqual({
     title: [],
   });
