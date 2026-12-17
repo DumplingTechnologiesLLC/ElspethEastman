@@ -1,22 +1,25 @@
 from rest_framework import serializers
 
 from portfolio.models import BioChapter
+from portfolio.serializers.collection_revision import CollectionRecordSerializer, CollectionUpdateSerializer
 from portfolio.serializers.input import PageScopeSerializer, StrictInputSerializer
 
 
-class BioChapterSerializer(serializers.ModelSerializer):
-    id = serializers.UUIDField(source="public_id", read_only=True)
-    page_id = serializers.UUIDField(source="page.public_id", read_only=True)
+class BioChapterSerializer(CollectionRecordSerializer):
     class Meta:
         model = BioChapter
         fields = ("id", "page_id", "eyebrow", "heading", "body", "sort_order")
 
 
-class BioChapterPatchSerializer(StrictInputSerializer):
+class BioChapterInputSerializer(StrictInputSerializer):
     eyebrow = serializers.CharField(max_length=300)
     heading = serializers.CharField(max_length=300)
     body = serializers.CharField()
 
 
-class BioChapterCreateSerializer(BioChapterPatchSerializer, PageScopeSerializer):
+class BioChapterPatchSerializer(CollectionUpdateSerializer, BioChapterInputSerializer):
+    snapshot_serializer = BioChapterSerializer
+
+
+class BioChapterCreateSerializer(BioChapterInputSerializer, PageScopeSerializer):
     pass
