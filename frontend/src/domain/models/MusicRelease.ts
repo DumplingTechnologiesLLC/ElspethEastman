@@ -3,7 +3,6 @@ import type { ImageUse, ImageUseInput } from './MediaAsset';
 import type { OrderedPageRecord, PageScope } from './Page';
 
 export interface MusicReleaseInput extends PageScope {
-  readonly expectedRevision?: string;
   readonly year: string;
   readonly format: string;
   readonly title: string;
@@ -13,7 +12,6 @@ export interface MusicReleaseInput extends PageScope {
   readonly action: LinkInput;
 }
 export interface MusicRelease extends OrderedPageRecord {
-  readonly revision: string;
   readonly year: string;
   readonly format: string;
   readonly title: string;

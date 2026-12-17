@@ -21,6 +21,7 @@ export function practicePlan(
   if (content.kind !== PageKind.Music) return null;
   const feature = content.feature;
   return {
+    responsiveImage: true,
     draft: {
       ...emptyDraft('Edit music practice', [
         field(Key.Title, 'Title', feature.title),
@@ -61,7 +62,7 @@ export function releasePlan(
   id: string | null,
 ): EditorPlan | null {
   if (content.kind !== PageKind.Music) return null;
-  return collectionPlan(
+  const plan = collectionPlan(
     page.releases,
     content.releases,
     id,
@@ -102,4 +103,5 @@ export function releasePlan(
       action: actionInput(draft)!,
     }),
   );
+  return plan === null ? null : { ...plan, responsiveImage: true };
 }

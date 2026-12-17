@@ -32,6 +32,7 @@ export interface ImageUseInput {
 }
 export interface MediaUploadInput {
   readonly idempotencyKey?: string;
+  readonly responsive?: boolean;
   readonly file: File;
   readonly credit: string;
   readonly sourceUrl: string;

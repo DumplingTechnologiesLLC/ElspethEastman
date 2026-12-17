@@ -28,6 +28,15 @@ const css = stylex.create({
   before: { boxShadow: `0 -3px 0 ${tokens.accent}` },
   after: { boxShadow: `0 3px 0 ${tokens.accent}` },
 
+  inlineWrapper: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingInlineStart: 8,
+  },
+  inlineTools: { marginTop: 0, borderTopWidth: 0 },
+
   // These are normal-flow siblings. The toolbar can wrap without covering the item.
   tools: {
     display: 'flex',
@@ -107,11 +116,13 @@ export function Editable({
   actions,
   label,
   children,
+  placement = 'below',
   inCollection = false,
 }: {
   readonly actions: EditableActions | null;
   readonly label: string;
   readonly children: ReactNode;
+  readonly placement?: 'below' | 'inline';
   /** Only rows in the ordered list can initiate or accept moves. */
   readonly inCollection?: boolean;
 }) {
@@ -136,12 +147,14 @@ export function Editable({
     target.focus();
   }, [busy]);
   if (actions === null) return children;
+  const inline = placement === 'inline';
   const { disabled, feature } = actions;
   const order = inCollection ? actions.order : null;
   return (
     <div
       {...stylex.props(
         css.wrapper,
+        inline && css.inlineWrapper,
         side === 'before' && css.before,
         side === 'after' && css.after,
       )}
@@ -171,7 +184,7 @@ export function Editable({
       <div
         role="group"
         aria-label={`${label} editor controls`}
-        {...stylex.props(css.tools)}
+        {...stylex.props(css.tools, inline && css.inlineTools)}
       >
         {order !== null && (
           <div {...stylex.props(css.cluster, css.movement)}>
