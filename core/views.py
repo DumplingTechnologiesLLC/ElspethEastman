@@ -20,7 +20,7 @@ from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from core.contact_quota import QuotaExceeded, contact_client_key, reserve_contact_submission
-from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token
+from core.mixins import ProtectCUDWithTokenMixin, retrieve_request_db_token, validate_request_session
 
 from core.models import Affiliations, Contact, Experience, FooterStat, Project, Skills
 from core.serializers import (
@@ -265,10 +265,8 @@ def logout_view(request):
 @ensure_csrf_cookie
 def session_view(request, *, include_editor=False):
     token = retrieve_request_db_token(request)
-    if token is None:
+    if token is None or not validate_request_session(request, refresh=True):
         return JsonResponse({'isAuthenticated': False})
-    token.created = timezone.now()
-    token.save()
     response = {'isAuthenticated': True}
     if include_editor:
         # Stable across token rotation, without exposing a database ID or credential.
